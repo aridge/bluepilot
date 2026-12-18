@@ -47,7 +47,7 @@ class V1G2OverlayBP:
       status += " · SLOW"
     if st.bpMuted or st.v1SoftMuted:
       status += " · MUTE"
-    rl.draw_text(status, int(box.x + 10), int(y), FONT_SIZES.small, COLORS.text_white)
+    rl.draw_text(status, int(box.x + 10), int(y), FONT_SIZES.max_speed, COLORS.WHITE)
     y += 20
 
     if st.alertValid:
