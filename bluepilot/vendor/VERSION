@@ -13,3 +13,9 @@ To update:
   unzip it, replace bluepilot/vendor/sentry_sdk with its sentry_sdk folder,
   copy sentry_sdk-<version>.dist-info/licenses/LICENSE to bluepilot/vendor/sentry_sdk/LICENSE,
   update this file, run bluepilot/system/tests
+
+dbus_next 0.2.3
+
+Source: the PyPI wheel dbus_next-0.2.3-py3-none-any.whl
+  sha256 58948f9aff9db08316734c0be2a120f6dc502124d9642f55e90ac82ffb16a18b
+The dbus_next folder is the wheel's package, unmodified. Used by bluepilot/system/bluetooth and V1G2 BLE.

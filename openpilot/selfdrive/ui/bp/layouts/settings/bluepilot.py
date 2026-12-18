@@ -34,6 +34,7 @@ from openpilot.selfdrive.ui.bp.onroad.augmented_road_view_bp import GaugeStyle
 from openpilot.selfdrive.ui.bp.lib import jetlink_settings, jetlink_status
 from openpilot.selfdrive.ui.bp.widgets.live_description_item import live_text_item
 from openpilot.bluepilot.system.fw_status import report as fw_status_report
+from openpilot.selfdrive.ui.bp.layouts.settings.v1g2_settings_bp import build_v1g2_settings
 
 
 class BluePilotLayout(Widget):
@@ -845,6 +846,8 @@ class BluePilotLayout(Widget):
         self._disable_dowhill_comp,
         self._disable_ford_radar,
       ]) +
+      _section(tr("V1G2 Radar"), tr("Valentine One Gen2 Bluetooth"), sp_icons + "icon_vehicle.png",
+               build_v1g2_settings(self._params)) +
       lateral_section +
       _section(tr("JetLink"), tr("Big model on a USB-C computer"), "icons/link.png", [
         self._jetlink_link_btn,
