@@ -1,11 +1,12 @@
 """Onroad HUD overlay for Valentine One Gen2."""
 from __future__ import annotations
 
-import pyray as rl
+import raylib_nb as rl
 
 from openpilot.common.params import Params
 from openpilot.selfdrive.ui.ui_state import ui_state
 from openpilot.selfdrive.ui.onroad.hud_renderer import FONT_SIZES, COLORS
+from openpilot.system.ui.lib.application import FontWeight, gui_app
 
 
 class V1G2OverlayBP:
@@ -14,6 +15,7 @@ class V1G2OverlayBP:
     self._counter = 0
     self._enabled = False
     self._show = True
+    self._font = gui_app.font(FontWeight.NORMAL)
 
   def _refresh_params(self):
     self._counter += 1
@@ -21,6 +23,10 @@ class V1G2OverlayBP:
       self._counter = 0
       self._enabled = self._params.get_bool("V1G2Enabled")
       self._show = self._params.get_bool("V1G2ShowHudOverlay")
+
+  def _draw_line(self, text: str, x: float, y: float) -> float:
+    rl.draw_text_ex(self._font, text, rl.Vector2(x, y), FONT_SIZES.max_speed, 0, COLORS.WHITE)
+    return y + FONT_SIZES.max_speed + 4
 
   def render(self, rect: rl.Rectangle) -> None:
     self._refresh_params()
@@ -47,21 +53,22 @@ class V1G2OverlayBP:
       status += " · SLOW"
     if st.bpMuted or st.v1SoftMuted:
       status += " · MUTE"
-    rl.draw_text(status, int(box.x + 10), int(y), FONT_SIZES.max_speed, COLORS.WHITE)
-    y += 20
+    y = self._draw_line(status, box.x + 10, y)
 
     if st.alertValid:
       band_names = ["?", "L", "X", "K", "Ka", "Ku"]
       band = band_names[min(int(st.band), len(band_names) - 1)]
       dir_arrow = {0: "?", 1: "↑", 2: "↔", 3: "↓"}.get(int(st.direction), "?")
       line = f"{band} {st.frequencyGhz:.3f} GHz  {dir_arrow}  {st.frontSignal}/{st.rearSignal}"
-      rl.draw_text(line, int(box.x + 10), int(y), FONT_SIZES.max_speed, COLORS.WHITE)
-      y += 18
+      y = self._draw_line(line, box.x + 10, y)
       bars = "█" * int(st.displaySignalStrength) + "░" * max(0, 8 - int(st.displaySignalStrength))
-      rl.draw_text(bars, int(box.x + 10), int(y), FONT_SIZES.max_speed, COLORS.WHITE)
+      self._draw_line(bars, box.x + 10, y)
     elif st.displayValid:
-      rl.draw_text(f"Bogey {st.bogeyCount}  bars {st.displaySignalStrength}/8", int(box.x + 10), int(y),
-                   FONT_SIZES.max_speed, COLORS.WHITE)
+      self._draw_line(
+        f"Bogey {st.bogeyCount}  bars {st.displaySignalStrength}/8",
+        box.x + 10,
+        y,
+      )
     else:
       conn = "link" if st.connected else "no link"
-      rl.draw_text(conn, int(box.x + 10), int(y), FONT_SIZES.max_speed, COLORS.WHITE)
+      self._draw_line(conn, box.x + 10, y)
