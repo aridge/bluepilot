@@ -12,6 +12,7 @@ def _cfg(**kw) -> V1G2Config:
     speed_drop=True, speed_drop_offset_kph=-8.0, speed_drop_hold_s=10.0, speed_drop_cooldown_s=5.0,
     speed_drop_max_decel=-1.2, band_ka=True, band_laser=True, band_k=False, band_x=False,
     min_bars_ka=3, min_bars_laser=2, min_bars_k=4, min_bars_x=4,
+    zero_volume_speed_kph=19.3,
   )
   base.update(kw)
   return V1G2Config(**base)

@@ -3,6 +3,7 @@ from collections.abc import Callable
 
 from openpilot.bluepilot.selfdrive.v1g2.pairing_store import BLE_ADDRESS_PARAM
 from openpilot.selfdrive.ui.bp.layouts.settings.v1g2_settings_bp import v1g2_pairing_label
+from openpilot.selfdrive.ui.bp.mici.layouts.settings.v1g2_tolerances_mici import V1G2TolerancesLayoutMici
 from openpilot.selfdrive.ui.bp.mici.widgets.button_bp import BigButtonBP, BigParamControlBP
 from openpilot.selfdrive.ui.ui_state import ui_state
 from openpilot.system.ui.lib.application import gui_app
@@ -39,6 +40,13 @@ class V1G2LayoutMici(NavScroller):
     self._forget.set_click_callback(self._forget_v1g2)
     self._forget.set_enabled(lambda: bool(ui_state.params.get(BLE_ADDRESS_PARAM, return_default=True)))
 
+    self._tolerances = BigButtonBP(
+      tr("tolerances"), tr("offsets, hold, min bars"), _DEVICE_ICON, icon_size=80,
+    )
+    self._tolerances.set_click_callback(
+      lambda: gui_app.push_widget(V1G2TolerancesLayoutMici(back_callback=gui_app.pop_widget)),
+    )
+
     self._scroller.add_widgets([
       self._v1_enabled,
       self._jbv1_proxy,
@@ -47,6 +55,7 @@ class V1G2LayoutMici(NavScroller):
       self._ka_slowdown,
       self._laser_slowdown,
       self._hud_overlay,
+      self._tolerances,
       self._pairing_status,
       self._forget,
     ])

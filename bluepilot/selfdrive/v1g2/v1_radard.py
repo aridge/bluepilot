@@ -73,6 +73,10 @@ def main() -> None:
         agg.clear()
 
       if last_enabled and not enabled:
+        if ble.connected:
+          vol_restore = agg.zero_vol.disable_restore()
+          if vol_restore is not None:
+            ble.send(vol_restore)
         ble.bump_config()
         started_alerts = False
         agg.clear()
@@ -105,9 +109,17 @@ def main() -> None:
       was_connected = ble.connected
       if not ble.connected:
         started_alerts = False
-      elif ble.connected and not started_alerts:
+        agg.zero_vol.on_ble_drop()
+      elif not was_connected:
+        agg.zero_vol.on_connected()
+      if ble.connected and not started_alerts:
         if ble.send(encode_start_alert_data()):
           started_alerts = True
+
+      if was_connected:
+        vol_pkt = agg.tick_volume(cfg, v_ego, connected=True)
+        if vol_pkt is not None:
+          ble.send(vol_pkt)
 
       if was_connected and mute_cmd == "mute_on":
         ble.send(encode_mute_on())
@@ -119,6 +131,10 @@ def main() -> None:
   except Exception:
     cloudlog.exception("v1_radard fatal")
   finally:
+    if agg.zero_vol.zero_vol_active and ble.connected:
+      vol_restore = agg.zero_vol.restore_packet()
+      if vol_restore is not None:
+        ble.send(vol_restore)
     ble.stop()
 
 
