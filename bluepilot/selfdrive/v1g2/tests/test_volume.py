@@ -56,6 +56,18 @@ class TestZeroVolumeController(unittest.TestCase):
     self.assertIsNone(pkt)
     self.assertFalse(ctrl.zero_vol_active)
 
+  def test_immediate_zero_write_after_volume_response(self):
+    ctrl = ZeroVolumeController()
+    cfg = _cfg()
+    ctrl.on_connected()
+    slow = kph_to_ms(10.0)
+    t = 50.0
+    ctrl.update(cfg, slow, connected=True, now=t)
+    ctrl.ingest_volume_response(5, 1)
+    pkt = ctrl.update(cfg, slow, connected=True, now=t)
+    self.assertIsNotNone(pkt)
+    self.assertEqual(pkt[3], PI_REQ_WRITE_VOLUME)
+
   def test_save_restore_cycle(self):
     ctrl = ZeroVolumeController()
     cfg = _cfg()

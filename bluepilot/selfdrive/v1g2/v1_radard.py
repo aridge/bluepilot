@@ -21,10 +21,30 @@ from openpilot.bluepilot.selfdrive.v1g2.pairing_store import BLE_ADDRESS_PARAM, 
 from openpilot.bluepilot.selfdrive.v1g2.jbv1_proxy import try_start_proxy
 from openpilot.bluepilot.selfdrive.v1g2.publish import publish
 from openpilot.bluepilot.selfdrive.v1g2.radar_state import V1G2Aggregator
+from openpilot.bluepilot.selfdrive.v1g2.volume import ZeroVolumeController
 
 logger = logging.getLogger(__name__)
 
 RK_HZ = 20
+
+
+def handle_v1g2_ble_connection_edge(
+  connected: bool,
+  prev_connected: bool,
+  zero_vol: ZeroVolumeController,
+) -> tuple[bool, bool]:
+  """BLE connect/disconnect: request saved volume on rise, reset alerts on drop.
+
+  Returns (clear_started_alerts, new_prev_connected).
+  """
+  clear_alerts = False
+  if connected and not prev_connected:
+    zero_vol.on_connected()
+  elif not connected:
+    clear_alerts = True
+    if prev_connected:
+      zero_vol.on_ble_drop()
+  return clear_alerts, connected
 
 
 def _speed_limit_kph(sm: messaging.SubMaster) -> float | None:
@@ -58,6 +78,7 @@ def main() -> None:
   started_alerts = False
   last_enabled = False
   last_ble_address = params.get(BLE_ADDRESS_PARAM, return_default=True) or ""
+  prev_connected = False
 
   rk = Ratekeeper(RK_HZ, print_delay_threshold=None)
   try:
@@ -83,6 +104,10 @@ def main() -> None:
       last_enabled = enabled
 
       if not enabled:
+        connected = ble.connected
+        if not connected and prev_connected:
+          agg.zero_vol.on_ble_drop()
+        prev_connected = connected
         publish(pm, cfg, agg, ble_connected=False)
         sm.update(0)
         rk.keep_time()
@@ -106,24 +131,25 @@ def main() -> None:
       v_ego = sm["carState"].vEgo if sm.valid["carState"] else 0.0
       mute_cmd = agg.tick(cfg, v_ego, _speed_limit_kph(sm))
 
-      was_connected = ble.connected
-      if not ble.connected:
+      connected = ble.connected
+      clear_alerts, prev_connected = handle_v1g2_ble_connection_edge(
+        connected, prev_connected, agg.zero_vol,
+      )
+      if clear_alerts:
         started_alerts = False
-        agg.zero_vol.on_ble_drop()
-      elif not was_connected:
-        agg.zero_vol.on_connected()
-      if ble.connected and not started_alerts:
+
+      if connected and not started_alerts:
         if ble.send(encode_start_alert_data()):
           started_alerts = True
 
-      if was_connected:
+      if connected:
         vol_pkt = agg.tick_volume(cfg, v_ego, connected=True)
         if vol_pkt is not None:
           ble.send(vol_pkt)
 
-      if was_connected and mute_cmd == "mute_on":
+      if connected and mute_cmd == "mute_on":
         ble.send(encode_mute_on())
-      elif was_connected and mute_cmd == "mute_off":
+      elif connected and mute_cmd == "mute_off":
         ble.send(encode_mute_off())
 
       publish(pm, cfg, agg, ble_connected=ble.connected)

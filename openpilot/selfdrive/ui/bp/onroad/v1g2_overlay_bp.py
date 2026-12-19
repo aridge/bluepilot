@@ -17,16 +17,12 @@ _BORDER_CYAN = rl.Color(70, 180, 255, 255)
 _BG = rl.Color(12, 12, 12, 200)
 
 
-def intervention_label(*, speed_drop_active: bool, bp_muted: bool) -> str | None:
-  """Short label when BluePilot is intervening; None when the overlay should stay hidden."""
-  if not speed_drop_active and not bp_muted:
+def intervention_label(*, speed_drop_active: bool, bp_muted: bool = False) -> str | None:
+  """Onroad pill label; only speed-drop is shown (auto-mute stays in cereal, not this HUD)."""
+  del bp_muted  # published as v1G2StateBP.bpMuted for future diagnostics UI
+  if not speed_drop_active:
     return None
-  parts: list[str] = []
-  if speed_drop_active:
-    parts.append("SLOW")
-  if bp_muted:
-    parts.append("MUTE")
-  return " · ".join(parts)
+  return "SLOW"
 
 
 class V1G2OverlayBP:

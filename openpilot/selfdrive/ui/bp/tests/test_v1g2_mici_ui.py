@@ -23,8 +23,8 @@ class TestV1G2InterventionLabel(unittest.TestCase):
     from openpilot.selfdrive.ui.bp.onroad.v1g2_overlay_bp import intervention_label
     self.assertIsNone(intervention_label(speed_drop_active=False, bp_muted=False))
     self.assertEqual(intervention_label(speed_drop_active=True, bp_muted=False), "SLOW")
-    self.assertEqual(intervention_label(speed_drop_active=False, bp_muted=True), "MUTE")
-    self.assertEqual(intervention_label(speed_drop_active=True, bp_muted=True), "SLOW · MUTE")
+    self.assertIsNone(intervention_label(speed_drop_active=False, bp_muted=True))
+    self.assertEqual(intervention_label(speed_drop_active=True, bp_muted=True), "SLOW")
 
 
 class TestV1G2MiciSettingsSource(unittest.TestCase):
@@ -146,14 +146,14 @@ class TestV1G2MiciSettingsUi(OpenpilotTestCase):
     draw_round.assert_not_called()
     draw_text.assert_not_called()
 
-  def test_overlay_pill_slow_mute_combined(self):
+  def test_overlay_pill_slow_only_when_mute_also_active(self):
     overlay = self._overlay_ready()
     _, _, draw_text = self._render_with_state(
       overlay,
       SimpleNamespace(enabled=True, speedDropActive=True, bpMuted=True),
     )
     self.assertEqual(draw_text.call_count, 1)
-    self.assertEqual(draw_text.call_args[0][1], "SLOW · MUTE")
+    self.assertEqual(draw_text.call_args[0][1], "SLOW")
 
   def test_overlay_pill_slow_only(self):
     overlay = self._overlay_ready()
@@ -163,10 +163,11 @@ class TestV1G2MiciSettingsUi(OpenpilotTestCase):
     )
     self.assertEqual(draw_text.call_args[0][1], "SLOW")
 
-  def test_overlay_pill_mute_only(self):
+  def test_overlay_skips_draw_on_mute_only(self):
     overlay = self._overlay_ready()
-    _, _, draw_text = self._render_with_state(
+    draw_round, _, draw_text = self._render_with_state(
       overlay,
       SimpleNamespace(enabled=True, speedDropActive=False, bpMuted=True),
     )
-    self.assertEqual(draw_text.call_args[0][1], "MUTE")
+    draw_round.assert_not_called()
+    draw_text.assert_not_called()
