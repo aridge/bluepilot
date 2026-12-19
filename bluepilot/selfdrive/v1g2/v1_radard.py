@@ -2,10 +2,7 @@
 """Non-critical Valentine One Gen2 daemon. Never faults engagement if absent or crashing."""
 from __future__ import annotations
 
-import asyncio
 import logging
-import threading
-import time
 
 import openpilot.cereal.messaging as messaging
 from openpilot.common.params import Params
@@ -20,6 +17,7 @@ from openpilot.bluepilot.selfdrive.v1g2.esp import (
   encode_start_alert_data,
   feed_packets,
 )
+from openpilot.bluepilot.selfdrive.v1g2.pairing_store import BLE_ADDRESS_PARAM, clear_saved_v1_address
 from openpilot.bluepilot.selfdrive.v1g2.jbv1_proxy import try_start_proxy
 from openpilot.bluepilot.selfdrive.v1g2.publish import publish
 from openpilot.bluepilot.selfdrive.v1g2.radar_state import V1G2Aggregator
@@ -48,23 +46,39 @@ def main() -> None:
 
   agg = V1G2Aggregator()
   buffer = bytearray()
-  ble = V1BleTransport(lambda chunk: buffer.extend(chunk))
-  ble_thread: threading.Thread | None = None
+  ble = V1BleTransport()
+  ble.configure(
+    is_enabled=lambda: params.get_bool("V1G2Enabled"),
+    get_address=lambda: params.get(BLE_ADDRESS_PARAM, return_default=True) or "",
+    save_address=lambda mac: params.put(BLE_ADDRESS_PARAM, mac),
+  )
+  ble.start()
+
   proxy = None
   started_alerts = False
-
-  def _run_ble(address: str) -> None:
-    try:
-      asyncio.run(ble.run(address))
-    except Exception:
-      cloudlog.exception("V1 BLE loop ended")
+  last_enabled = False
+  last_ble_address = params.get(BLE_ADDRESS_PARAM, return_default=True) or ""
 
   rk = Ratekeeper(RK_HZ, print_delay_threshold=None)
   try:
     while True:
       cfg = load_config(params)
-      if not cfg.enabled:
+      enabled = cfg.enabled
+      ble_address = cfg.ble_address or ""
+
+      if ble_address != last_ble_address:
+        last_ble_address = ble_address
+        ble.bump_config()
+        started_alerts = False
         agg.clear()
+
+      if last_enabled and not enabled:
+        ble.bump_config()
+        started_alerts = False
+        agg.clear()
+      last_enabled = enabled
+
+      if not enabled:
         publish(pm, cfg, agg, ble_connected=False)
         sm.update(0)
         rk.keep_time()
@@ -73,11 +87,14 @@ def main() -> None:
       if proxy is None:
         proxy = try_start_proxy(cfg)
 
-      if ble_thread is None and cfg.ble_address:
-        ble_thread = threading.Thread(target=_run_ble, args=(cfg.ble_address,), daemon=True)
-        ble_thread.start()
-
       sm.update()
+
+      while True:
+        try:
+          chunk = ble.rx_queue.get_nowait()
+        except Exception:
+          break
+        buffer.extend(chunk)
 
       for pkt in feed_packets(buffer):
         agg.ingest(pkt)
@@ -85,23 +102,17 @@ def main() -> None:
       v_ego = sm["carState"].vEgo if sm.valid["carState"] else 0.0
       mute_cmd = agg.tick(cfg, v_ego, _speed_limit_kph(sm))
 
-      if ble.connected:
-        if not started_alerts:
-          try:
-            asyncio.run(ble.write(encode_start_alert_data()))
-            started_alerts = True
-          except Exception:
-            started_alerts = False
-        if mute_cmd == "mute_on":
-          try:
-            asyncio.run(ble.write(encode_mute_on()))
-          except Exception:
-            pass
-        elif mute_cmd == "mute_off":
-          try:
-            asyncio.run(ble.write(encode_mute_off()))
-          except Exception:
-            pass
+      was_connected = ble.connected
+      if not ble.connected:
+        started_alerts = False
+      elif ble.connected and not started_alerts:
+        if ble.send(encode_start_alert_data()):
+          started_alerts = True
+
+      if was_connected and mute_cmd == "mute_on":
+        ble.send(encode_mute_on())
+      elif was_connected and mute_cmd == "mute_off":
+        ble.send(encode_mute_off())
 
       publish(pm, cfg, agg, ble_connected=ble.connected)
       rk.keep_time()

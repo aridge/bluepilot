@@ -2,8 +2,19 @@
 from openpilot.common.params import Params
 from openpilot.selfdrive.ui.bp.widgets.float_control_item import float_control_item, int_control_item
 from openpilot.selfdrive.ui.ui_state import ui_state
+from openpilot.system.ui.lib.application import gui_app
 from openpilot.system.ui.lib.multilang import tr
-from openpilot.system.ui.widgets.list_view import toggle_item
+from openpilot.system.ui.widgets import DialogResult
+from openpilot.system.ui.widgets.confirm_dialog import ConfirmDialog
+from openpilot.system.ui.widgets.list_view import toggle_item, button_item, ListItem, ButtonAction
+
+
+from openpilot.bluepilot.selfdrive.v1g2.pairing_store import BLE_ADDRESS_PARAM
+
+
+def v1g2_pairing_label(params: Params) -> str:
+  addr = params.get(BLE_ADDRESS_PARAM, return_default=True) or ""
+  return addr if addr else tr("Not paired / Auto-discover")
 
 
 def _toggle(params: Params, key: str, title: str, description: str):
@@ -30,6 +41,32 @@ def build_v1g2_settings(params: Params) -> list:
     params.put_bool("V1G2Enabled", state)
     enable_bt(state)
 
+  def _forget_v1g2():
+    def _on_confirm(result: DialogResult):
+      if result == DialogResult.CONFIRM:
+        params.put(BLE_ADDRESS_PARAM, "")
+
+    dialog = ConfirmDialog(
+      tr("Forget this V1G2? Clears the saved Bluetooth address for auto-discover on the next connection."),
+      tr("Forget"),
+      callback=_on_confirm,
+    )
+    gui_app.push_widget(dialog)
+
+  pairing_row = ListItem(
+    lambda: tr("V1G2 pairing"),
+    description=lambda: v1g2_pairing_label(params),
+    action_item=ButtonAction(lambda: tr("FORGET"), enabled=lambda: bool(params.get(BLE_ADDRESS_PARAM, return_default=True))),
+    callback=_forget_v1g2,
+  )
+
+  forget_btn = button_item(
+    lambda: tr("Forget / Clear V1G2 Device"),
+    lambda: tr("FORGET"),
+    lambda: tr("Clears the saved MAC and returns to auto-discover on the next connection."),
+    callback=_forget_v1g2,
+  )
+
   master = toggle_item(
     lambda: tr("Valentine One Gen2"),
     lambda: tr("Connect a V1G2 over Bluetooth for onroad alerts, auto-mute, and temporary slowdowns."),
@@ -39,6 +76,8 @@ def build_v1g2_settings(params: Params) -> list:
   )
   return [
     master,
+    pairing_row,
+    forget_btn,
     _toggle(params, "V1G2Jbv1ProxyEnabled", "JBV1 BLE proxy", "Re-advertise the V1 service so JBV1 on a phone can connect through this device."),
     _toggle(params, "V1G2BlockJbv1Mute", "Block JBV1 mute commands", "When BluePilot auto-mute is on, ignore JBV1 mute/unmute writes."),
     _toggle(params, "V1G2AutoMuteEnabled", "Auto-mute under speed limit", "Mute the detector when driving below the map speed limit plus offset."),

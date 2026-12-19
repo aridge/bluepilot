@@ -1,11 +1,31 @@
-"""BLE transport to V1G2 via BlueZ D-Bus (optional on dev hardware)."""
+"""BLE transport to V1G2 via BlueZ D-Bus on hci0."""
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import logging
+import queue
 import sys
+import threading
+import time
+from collections.abc import Callable
 from pathlib import Path
-from typing import Callable
+from typing import Any
+
+from openpilot.bluepilot.selfdrive.v1g2.bluez_helpers import (
+  DEVICE_IFACE,
+  GATT_CHAR_IFACE,
+  PROPERTIES_IFACE,
+  SERVICE_UUID_V1,
+  device_services_resolved,
+  find_v1_device,
+  normalize_mac,
+  normalize_uuid,
+  notify_bytes_from_properties_changed,
+  variant_value,
+  pick_write_characteristic,
+  resolve_gatt_characteristics,
+)
 
 VENDOR = str(Path(__file__).resolve().parents[2] / "vendor")
 if VENDOR not in sys.path:
@@ -19,116 +39,306 @@ CHAR_WRITE_LONG = "92A0B8D2-9E05-11E2-AA59-F23C91AEC05E"
 
 BLUEZ = "org.bluez"
 ADAPTER = "/org/bluez/hci0"
+OM_PATH = "/"
+
+DISCOVERY_TIMEOUT_S = 90.0
+SERVICES_RESOLVED_TIMEOUT_S = 30.0
+BACKOFF_S = (2.0, 5.0)
 
 logger = logging.getLogger(__name__)
 
+SaveAddressFn = Callable[[str], None]
+GetAddressFn = Callable[[], str]
+IsEnabledFn = Callable[[], bool]
+
 
 class V1BleTransport:
-  """Thin wrapper; on PC without BlueZ, remains disconnected without raising."""
+  """Thread-backed BlueZ client; rx via :attr:`rx_queue`, tx via :meth:`send`."""
 
-  def __init__(self, on_bytes: Callable[[bytes], None]):
-    self._on_bytes = on_bytes
+  def __init__(self) -> None:
+    self.rx_queue: queue.Queue[bytes] = queue.Queue()
     self.connected = False
-    self._write_char = None
-    self._bus = None
-    self._task: asyncio.Task | None = None
+    self._loop: asyncio.AbstractEventLoop | None = None
+    self._thread: threading.Thread | None = None
+    self._shutdown = threading.Event()
+    self._session_stop = asyncio.Event()
+    self._config_nonce = 0
+    self._write_chars: dict[str, str] = {}
+    self._prop_callbacks: list = []
+    self._session_bus: Any = None
+    self._is_enabled: IsEnabledFn = lambda: True
+    self._get_address: GetAddressFn = lambda: ""
+    self._save_address: SaveAddressFn = lambda _a: None
+    self._last_watched_address = ""
 
-  async def run(self, address: str) -> None:
-    if not address:
+  def configure(
+    self,
+    *,
+    is_enabled: IsEnabledFn,
+    get_address: GetAddressFn,
+    save_address: SaveAddressFn,
+  ) -> None:
+    self._is_enabled = is_enabled
+    self._get_address = get_address
+    self._save_address = save_address
+
+  def bump_config(self) -> None:
+    """Call when ``V1G2BleAddress`` or enablement changes outside the BLE thread."""
+    self._config_nonce += 1
+    loop = self._loop
+    stop_evt = self._session_stop
+    if loop is None or loop.is_closed() or stop_evt is None:
       return
+    try:
+      loop.call_soon_threadsafe(stop_evt.set)
+    except RuntimeError:
+      pass
+
+  def start(self) -> None:
+    if self._thread and self._thread.is_alive():
+      return
+    self._shutdown.clear()
+    self._thread = threading.Thread(target=self._thread_main, name="v1g2-ble", daemon=True)
+    self._thread.start()
+
+  def stop(self) -> None:
+    self._shutdown.set()
+    self.bump_config()
+    if self._thread:
+      self._thread.join(timeout=8.0)
+
+  def send(self, data: bytes) -> bool:
+    if not self.connected or not self._loop:
+      return False
+    future = asyncio.run_coroutine_threadsafe(self._async_write(data), self._loop)
+    try:
+      future.result(timeout=8.0)
+      return True
+    except Exception:
+      logger.debug("V1 BLE write failed", exc_info=True)
+      return False
+
+  def _thread_main(self) -> None:
+    try:
+      asyncio.run(self._outer_loop())
+    except Exception:
+      logger.exception("V1 BLE thread exited")
+    finally:
+      self.connected = False
+
+  async def _outer_loop(self) -> None:
     try:
       from dbus_next.aio import MessageBus
       from dbus_next.constants import BusType
     except ImportError:
       logger.warning("dbus_next unavailable; V1 BLE disabled")
       return
+
+    backoff_idx = 0
+    while not self._shutdown.is_set():
+      if not self._is_enabled():
+        self.connected = False
+        await asyncio.sleep(0.5)
+        continue
+
+      try:
+        bus = await MessageBus(bus_type=BusType.SYSTEM).connect()
+      except Exception:
+        logger.warning("system D-Bus unavailable")
+        await asyncio.sleep(BACKOFF_S[min(backoff_idx, 1)])
+        backoff_idx = min(backoff_idx + 1, 1)
+        continue
+
+      self._loop = asyncio.get_running_loop()
+      self._session_bus = bus
+      self._session_stop = asyncio.Event()
+      try:
+        await self._session(bus)
+        backoff_idx = 0
+      except asyncio.CancelledError:
+        raise
+      except Exception:
+        logger.exception("V1 BLE session error")
+        backoff_idx = min(backoff_idx + 1, 1)
+      finally:
+        self.connected = False
+        self._write_chars = {}
+        self._prop_callbacks = []
+        self._session_bus = None
+        self._loop = None
+        try:
+          bus.disconnect()
+        except Exception:
+          pass
+
+      if self._shutdown.is_set() or not self._is_enabled():
+        continue
+      delay = BACKOFF_S[min(backoff_idx, len(BACKOFF_S) - 1)]
+      await asyncio.sleep(delay)
+
+  async def _session(self, bus) -> None:
+    nonce_at_start = self._config_nonce
+    self._last_watched_address = self._get_address()
+
+    device_path, mac = await self._discover_device(bus)
+    if device_path is None or self._shutdown.is_set() or not self._is_enabled():
+      return
+    if self._config_nonce != nonce_at_start:
+      return
+
+    if not self._get_address() and mac:
+      self._save_address(mac)
+      self._last_watched_address = mac
+
+    await self._connect_and_gatt(bus, device_path)
+    if not self.connected:
+      return
+
+    await self._watch_until_drop(bus, device_path, nonce_at_start)
+
+  async def _discover_device(self, bus) -> tuple[str | None, str | None]:
+    objects = await self._get_managed_objects(bus)
+    saved = self._get_address()
+    path, mac = find_v1_device(objects, saved_address=saved, service_uuid=SERVICE_UUID_V1)
+    if path:
+      return path, mac
+
+    return await self._discovery_scan(bus, saved)
+
+  async def _discovery_scan(self, bus, saved_address: str) -> tuple[str | None, str | None]:
+    intro = await bus.introspect(BLUEZ, ADAPTER)
+    adapter = bus.get_proxy_object(BLUEZ, ADAPTER, intro).get_interface("org.bluez.Adapter1")
+    discovery = False
     try:
-      self._bus = await MessageBus(bus_type=BusType.SYSTEM).connect()
-    except Exception:
-      logger.warning("system dbus unavailable; V1 BLE disabled")
-      return
-    device_path = await self._resolve_device(address)
-    if not device_path:
-      return
-    await self._connect_device(device_path)
-    await self._setup_notify(device_path)
-    self.connected = True
-    while self.connected:
-      await asyncio.sleep(1.0)
+      try:
+        from dbus_next import Variant
+        await adapter.call_start_discovery({"Transport": Variant("s", "le")})
+      except Exception:
+        await adapter.call_start_discovery()
+      discovery = True
+      deadline = time.monotonic() + DISCOVERY_TIMEOUT_S
+      while time.monotonic() < deadline:
+        if self._shutdown.is_set() or not self._is_enabled() or self._session_stop.is_set():
+          break
+        objects = await self._get_managed_objects(bus)
+        path, mac = find_v1_device(objects, saved_address=saved_address, service_uuid=SERVICE_UUID_V1)
+        if path:
+          if not saved_address and mac:
+            self._save_address(mac)
+          return path, mac
+        await asyncio.sleep(0.5)
+    finally:
+      if discovery:
+        with contextlib.suppress(Exception):
+          await adapter.call_stop_discovery()
+    return None, None
 
-  async def _resolve_device(self, address: str) -> str | None:
-    introspection = await self._bus.introspect(BLUEZ, ADAPTER)
-    adapter = self._bus.get_proxy_object(BLUEZ, ADAPTER, introspection)
-    mgr = adapter.get_interface("org.bluez.Adapter1")
-    path = await mgr.call_create_device({"Address": address})
-    return str(path)
-
-  async def _connect_device(self, device_path: str) -> None:
-    introspection = await self._bus.introspect(BLUEZ, device_path)
-    dev = self._bus.get_proxy_object(BLUEZ, device_path, introspection)
-    dev_iface = dev.get_interface("org.bluez.Device1")
+  async def _connect_and_gatt(self, bus, device_path: str) -> None:
+    intro = await bus.introspect(BLUEZ, device_path)
+    dev = bus.get_proxy_object(BLUEZ, device_path, intro)
+    dev_iface = dev.get_interface(DEVICE_IFACE)
     await dev_iface.call_connect()
 
-  async def _setup_notify(self, device_path: str) -> None:
-    service_path = await self._find_service(device_path, SERVICE_UUID)
-    if not service_path:
+    if not await self._wait_services_resolved(bus, device_path):
       return
-    for uuid in (CHAR_NOTIFY_SHORT, CHAR_NOTIFY_LONG):
-      char_path = await self._find_char(service_path, uuid)
+
+    objects = await self._get_managed_objects(bus)
+    all_uuids = [CHAR_NOTIFY_SHORT, CHAR_NOTIFY_LONG, CHAR_WRITE_SHORT, CHAR_WRITE_LONG]
+    chars = resolve_gatt_characteristics(objects, device_path, all_uuids)
+    if not chars:
+      logger.warning("V1G2: no GATT characteristics under %s", device_path)
+      return
+
+    notify_keys = [normalize_uuid(CHAR_NOTIFY_SHORT), normalize_uuid(CHAR_NOTIFY_LONG)]
+    self._write_chars = chars
+    self._prop_callbacks = []
+
+    for key in notify_keys:
+      char_path = chars.get(key)
       if not char_path:
         continue
-      await self._start_notify(char_path)
-    write_path = await self._find_char(service_path, CHAR_WRITE_SHORT)
-    if write_path:
-      self._write_char = write_path
+      await self._subscribe_notify(bus, char_path)
 
-  async def _find_service(self, device_path: str, uuid: str) -> str | None:
-    introspection = await self._bus.introspect(BLUEZ, device_path)
-    obj = self._bus.get_proxy_object(BLUEZ, device_path, introspection)
-    props = obj.get_interface("org.freedesktop.DBus.Properties")
-    services = await props.call_get("org.bluez.Device1", "UUIDs")
-    if uuid not in list(services.value):
-      return None
-    tree = await self._bus.introspect(BLUEZ, device_path)
-    # BlueZ nests services under device; walk children via ObjectManager is heavier — device/services resolved at connect
-    return device_path + "/service0000"
+    self.connected = True
 
-  async def _find_char(self, service_path: str, uuid: str) -> str | None:
+  async def _wait_services_resolved(self, bus, device_path: str) -> bool:
+    deadline = time.monotonic() + SERVICES_RESOLVED_TIMEOUT_S
+    while time.monotonic() < deadline:
+      if self._session_stop.is_set() or self._shutdown.is_set():
+        return False
+      objects = await self._get_managed_objects(bus)
+      if device_services_resolved(objects, device_path):
+        return True
+      await asyncio.sleep(0.3)
+    return False
+
+  async def _subscribe_notify(self, bus, char_path: str) -> None:
+    intro = await bus.introspect(BLUEZ, char_path)
+    proxy = bus.get_proxy_object(BLUEZ, char_path, intro)
+    char_iface = proxy.get_interface(GATT_CHAR_IFACE)
+    props = proxy.get_interface(PROPERTIES_IFACE)
+
+    def on_props_changed(interface, changed, _invalidated):
+      data = notify_bytes_from_properties_changed(interface, changed)
+      if data:
+        self.rx_queue.put(data)
+
+    props.on_properties_changed(on_props_changed)  # type: ignore[attr-defined]
+    self._prop_callbacks.append((props, on_props_changed))
+    await char_iface.call_start_notify()
+
+  async def _watch_until_drop(self, bus, device_path: str, nonce_at_start: int) -> None:
+    intro = await bus.introspect(BLUEZ, device_path)
+    dev = bus.get_proxy_object(BLUEZ, device_path, intro)
+    props = dev.get_interface(PROPERTIES_IFACE)
+
+    disconnect_evt = asyncio.Event()
+
+    def on_dev_changed(interface, changed, _invalidated):
+      if interface != DEVICE_IFACE or "Connected" not in changed:
+        return
+      if variant_value(changed["Connected"]) is False:
+        disconnect_evt.set()
+
+    props.on_properties_changed(on_dev_changed)  # type: ignore[attr-defined]
+
+    while not self._shutdown.is_set() and self._is_enabled():
+      if self._config_nonce != nonce_at_start:
+        current = self._get_address()
+        if current != self._last_watched_address:
+          self._last_watched_address = current
+          await self._try_disconnect_device(bus, device_path)
+          return
+      if self._session_stop.is_set():
+        await self._try_disconnect_device(bus, device_path)
+        return
+      if disconnect_evt.is_set():
+        self.connected = False
+        return
+      await asyncio.sleep(0.25)
+
+  async def _try_disconnect_device(self, bus, device_path: str) -> None:
+    self.connected = False
     try:
-      introspection = await self._bus.introspect(BLUEZ, service_path)
+      intro = await bus.introspect(BLUEZ, device_path)
+      dev = bus.get_proxy_object(BLUEZ, device_path, intro).get_interface(DEVICE_IFACE)
+      await dev.call_disconnect()
     except Exception:
-      return None
-    for node in introspection.nodes:
-      path = service_path.rstrip("/") + "/" + node
-      try:
-        intro = await self._bus.introspect(BLUEZ, path)
-        obj = self._bus.get_proxy_object(BLUEZ, path, intro)
-        props = obj.get_interface("org.freedesktop.DBus.Properties")
-        got = await props.call_get("org.bluez.GattCharacteristic1", "UUID")
-        if str(got.value).lower() == uuid.lower():
-          return path
-      except Exception:
-        continue
-    return None
+      pass
 
-  async def _start_notify(self, char_path: str) -> None:
-    intro = await self._bus.introspect(BLUEZ, char_path)
-    obj = self._bus.get_proxy_object(BLUEZ, char_path, intro)
-    iface = obj.get_interface("org.bluez.GattCharacteristic1")
-
-    def on_notify(values: "ay"):
-      self._on_bytes(bytes(values))
-
-    iface.on_properties_changed = lambda interface, changed, invalidated: None  # type: ignore
-    await iface.call_start_notify()
-
-  async def write(self, data: bytes) -> None:
-    if not self._write_char or not self._bus:
+  async def _async_write(self, data: bytes) -> None:
+    if not self._write_chars:
       return
-    intro = await self._bus.introspect(BLUEZ, self._write_char)
-    obj = self._bus.get_proxy_object(BLUEZ, self._write_char, intro)
-    iface = obj.get_interface("org.bluez.GattCharacteristic1")
+    char_path = pick_write_characteristic(
+      self._write_chars, len(data), CHAR_WRITE_SHORT, CHAR_WRITE_LONG,
+    )
+    if not char_path or not self._session_bus:
+      return
+    intro = await self._session_bus.introspect(BLUEZ, char_path)
+    iface = self._session_bus.get_proxy_object(BLUEZ, char_path, intro).get_interface(GATT_CHAR_IFACE)
     await iface.call_write_value(list(data), {})
 
-  def stop(self) -> None:
-    self.connected = False
+  async def _get_managed_objects(self, bus) -> dict:
+    intro = await bus.introspect(BLUEZ, OM_PATH)
+    om = bus.get_proxy_object(BLUEZ, OM_PATH, intro).get_interface("org.freedesktop.DBus.ObjectManager")
+    return await om.call_get_managed_objects()

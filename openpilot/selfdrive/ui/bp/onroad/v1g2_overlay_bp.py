@@ -55,13 +55,13 @@ class V1G2OverlayBP:
       band = band_names[min(int(st.band), len(band_names) - 1)]
       dir_arrow = {0: "?", 1: "↑", 2: "↔", 3: "↓"}.get(int(st.direction), "?")
       line = f"{band} {st.frequencyGhz:.3f} GHz  {dir_arrow}  {st.frontSignal}/{st.rearSignal}"
-      rl.draw_text(line, int(box.x + 10), int(y), FONT_SIZES.small, COLORS.text_white)
+      rl.draw_text(line, int(box.x + 10), int(y), FONT_SIZES.max_speed, COLORS.WHITE)
       y += 18
       bars = "█" * int(st.displaySignalStrength) + "░" * max(0, 8 - int(st.displaySignalStrength))
-      rl.draw_text(bars, int(box.x + 10), int(y), FONT_SIZES.small, COLORS.text_white)
+      rl.draw_text(bars, int(box.x + 10), int(y), FONT_SIZES.max_speed, COLORS.WHITE)
     elif st.displayValid:
       rl.draw_text(f"Bogey {st.bogeyCount}  bars {st.displaySignalStrength}/8", int(box.x + 10), int(y),
-                   FONT_SIZES.small, COLORS.text_white)
+                   FONT_SIZES.max_speed, COLORS.WHITE)
     else:
       conn = "link" if st.connected else "no link"
-      rl.draw_text(conn, int(box.x + 10), int(y), FONT_SIZES.small, COLORS.text_white)
+      rl.draw_text(conn, int(box.x + 10), int(y), FONT_SIZES.max_speed, COLORS.WHITE)
