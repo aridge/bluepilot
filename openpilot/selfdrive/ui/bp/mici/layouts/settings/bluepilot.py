@@ -127,11 +127,12 @@ class BluePilotLayoutMici(NavScroller):
     )
     jetlink_btn.set_click_callback(lambda: gui_app.push_widget(jetlink_panel))
 
-    v1g2_panel = V1G2LayoutMici()
     v1g2_btn = BluePilotBigButton(
       tr("v1g2"), "", "icons_mici/settings/device_icon.png", icon_size=80,
     )
-    v1g2_btn.set_click_callback(lambda: gui_app.push_widget(v1g2_panel))
+    v1g2_btn.set_click_callback(
+      lambda: gui_app.push_widget(V1G2LayoutMici(back_callback=gui_app.pop_widget)),
+    )
 
     self._scroller.add_widgets([
       companion,
