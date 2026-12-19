@@ -18,6 +18,23 @@ _MICI_V1G2 = _BP_UI / "mici/layouts/settings/v1g2_mici.py"
 _MICI_BLUEPILOT = _BP_UI / "mici/layouts/settings/bluepilot.py"
 
 
+class TestV1G2OverlayIdleText(unittest.TestCase):
+  def test_clear_linked_idle_line(self):
+    from openpilot.selfdrive.ui.bp.onroad.v1g2_overlay_bp import format_idle_display_line
+    self.assertEqual(
+      format_idle_display_line(connected=True, bogey_count=0, signal_strength=0),
+      "Linked · Clear",
+    )
+    self.assertEqual(
+      format_idle_display_line(connected=False, bogey_count=0, signal_strength=0),
+      "Clear · 0/8",
+    )
+    self.assertEqual(
+      format_idle_display_line(connected=True, bogey_count=3, signal_strength=2),
+      "Bogey 3  bars 2/8",
+    )
+
+
 class TestV1G2MiciSettingsSource(unittest.TestCase):
   def test_mici_panel_uses_nav_scroller_api(self):
     text = _MICI_V1G2.read_text(encoding="utf-8")
