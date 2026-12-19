@@ -14,7 +14,10 @@ opendbc_repo                                                                    
 openpilot/cereal/custom.capnp                                                          # controllerStateBP, carStateBP and BluePilot's other structs
 openpilot/cereal/log.capnp                                                             # controllerStateBP, carStateBP in customReserved13/14
 openpilot/cereal/messaging/tests/test_messaging.py                                     # test forks its subprocess, so it runs on macOS
-openpilot/cereal/services.py                                                           # controllerStateBP, carStateBP services
+openpilot/cereal/services.py                                                           # controllerStateBP, carStateBP, v1G2StateBP services
+openpilot/system/manager/process_config.py                                             # v1_radard + bp_bluetooth (non-critical)
+openpilot/sunnypilot/selfdrive/controls/lib/longitudinal_planner.py                    # V1G2 temporary speed-drop target
+openpilot/selfdrive/ui/ui_state.py                                                     # subscribes to v1G2StateBP
 openpilot/common/hardware/comma/hardware.py                                            # no core frequency cap (thermal framework throttles)
 openpilot/common/params_keys.h                                                         # BluePilot params
 openpilot/selfdrive/car/card.py                                                        # publishes controllerStateBP / carStateBP; crash reporting

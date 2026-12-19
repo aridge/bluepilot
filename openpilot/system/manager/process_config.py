@@ -207,6 +207,16 @@ if is_bluepilot():
   procs += [
     RestartingPythonProcess(jetlink_adapter.OWNER, jetlink_adapter.__name__, jetlink_adapter.should_run),
   ]
+
+  # BluePilot: Companion Bluetooth + V1G2 BLE (non-critical; not in controlsd processNotRunning)
+  from openpilot.bluepilot.system.bluetooth import setup as bluetooth_setup
+  procs += [
+    PythonProcess("bp_bluetooth", bluetooth_setup.__name__, bluetooth_setup.should_run, enabled=COMMA_HARDWARE),
+  ]
+  from openpilot.bluepilot.selfdrive.v1g2 import gate as v1g2_gate
+  procs += [
+    PythonProcess("v1_radard", "openpilot.bluepilot.selfdrive.v1g2.v1_radard", v1g2_gate.should_run, enabled=COMMA_HARDWARE),
+  ]
   # End BluePilot
 
 if os.path.exists("../../sunnypilot/sunnylink/uploader.py"):

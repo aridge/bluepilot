@@ -3130,6 +3130,96 @@
         }
       ]
     },
+    "v1g2": {
+      "title": "Valentine One Gen2 (BluePilot)",
+      "description": "Bluetooth V1G2 integration for alerts, auto-mute, and temporary slowdowns under Ka/Laser.",
+      "items": [
+        {
+          "key": "V1G2Enabled",
+          "widget": "toggle",
+          "title": "Enable V1G2",
+          "description": "Turn on the V1G2 daemon and keep Bluetooth available for pairing and onroad connection.",
+          "enablement": [
+            {
+              "type": "offroad_only"
+            }
+          ]
+        },
+        {
+          "key": "V1G2Jbv1ProxyEnabled",
+          "widget": "toggle",
+          "title": "JBV1 BLE proxy",
+          "description": "Re-advertise the V1 BLE service so JBV1 on a phone can connect through the comma device."
+        },
+        {
+          "key": "V1G2AutoMuteEnabled",
+          "widget": "toggle",
+          "title": "Auto-mute under speed limit"
+        },
+        {
+          "key": "V1G2MuteOffsetKph",
+          "widget": "option",
+          "title": "Mute offset (km/h)",
+          "min": 0,
+          "max": 30,
+          "step": 1
+        },
+        {
+          "key": "V1G2SpeedDropEnabled",
+          "widget": "toggle",
+          "title": "Temporary speed drop"
+        },
+        {
+          "key": "V1G2SpeedDropOffsetKph",
+          "widget": "option",
+          "title": "Speed drop offset (km/h)",
+          "min": -30,
+          "max": 0,
+          "step": 1
+        },
+        {
+          "key": "V1G2SpeedDropKaEnabled",
+          "widget": "toggle",
+          "title": "Slowdown on Ka"
+        },
+        {
+          "key": "V1G2SpeedDropLaserEnabled",
+          "widget": "toggle",
+          "title": "Slowdown on Laser"
+        },
+        {
+          "key": "V1G2SpeedDropKEnabled",
+          "widget": "toggle",
+          "title": "Slowdown on K"
+        },
+        {
+          "key": "V1G2SpeedDropXEnabled",
+          "widget": "toggle",
+          "title": "Slowdown on X"
+        },
+        {
+          "key": "V1G2SpeedDropHoldSec",
+          "widget": "option",
+          "title": "Hold after alert (s)",
+          "min": 0,
+          "max": 120,
+          "step": 5
+        },
+        {
+          "key": "V1G2SpeedDropMaxDecel",
+          "widget": "option",
+          "title": "Max decel (m/s\u00b2)",
+          "min": -3,
+          "max": -0.3,
+          "step": 0.1
+        },
+        {
+          "key": "V1G2ShowHudOverlay",
+          "widget": "toggle",
+          "title": "Show onroad HUD overlay"
+        }
+      ]
+    },
     "subaru": {
       "title": "Subaru Settings",
       "description": "",

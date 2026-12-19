@@ -2653,7 +2653,7 @@ struct Event {
     onroadEventsBP @138 :Custom.OnroadEventBP;  # BluePilot: claims customReserved12 slot
     controllerStateBP @139 :Custom.ControllerStateBP;  # BluePilot: claims customReserved13 slot
     carStateBP @140 :Custom.CarStateBP;  # BluePilot: claims customReserved14 slot
-    customReserved15 @141 :Custom.CustomReserved15;
+    v1G2StateBP @141 :Custom.V1G2StateBP;  # BluePilot: Valentine One Gen2 radar state
     customReserved16 @142 :Custom.CustomReserved16;
     customReserved17 @143 :Custom.CustomReserved17;
     customReserved18 @144 :Custom.CustomReserved18;

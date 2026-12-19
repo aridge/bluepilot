@@ -63,6 +63,13 @@ class LongitudinalPlannerSP:
       LongitudinalPlanSource.speedLimitAssist: (self.sla.output_v_target, self.sla.output_a_target),
     }
 
+    # BluePilot: V1G2 radar slowdown; no cereal / stale state fails open to cruise
+    from openpilot.common.bluepilot import is_bluepilot
+    if is_bluepilot():
+      from openpilot.bluepilot.selfdrive.v1g2.speed_drop import v1g2_plan_target
+      targets[LongitudinalPlanSource.v1g2Radar] = v1g2_plan_target(sm, v_ego, v_cruise, self.output_a_target)
+    # End BluePilot
+
     self.source = min(targets, key=lambda k: targets[k][0])
     self.output_v_target, self.output_a_target = targets[self.source]
     return self.output_v_target, self.output_a_target

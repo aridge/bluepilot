@@ -16,6 +16,7 @@ from openpilot.selfdrive.ui.bp.onroad.hybrid_battery_gauge_arched import HybridB
 from openpilot.selfdrive.ui.bp.onroad.power_flow_gauge import PowerFlowGauge
 from openpilot.selfdrive.ui.bp.onroad.powerflow_gauge_arched import PowerflowGaugeArched, POWERFLOW_ANGLE_SPAN
 from openpilot.selfdrive.ui.bp.onroad.torque_bar_renderer_bp import TorqueBarRendererBP
+from openpilot.selfdrive.ui.bp.onroad.v1g2_overlay_bp import V1G2OverlayBP
 from openpilot.selfdrive.ui.bp.onroad.rad_racer_theme import RadRacerTheme
 from openpilot.selfdrive.ui.bp.mici.onroad.confidence_ball_bp import ConfidenceBallTiciBP
 from openpilot.selfdrive.ui.onroad.driver_state import BTN_SIZE
@@ -72,6 +73,7 @@ class AugmentedRoadViewBP(CameraViewBP, AugmentedRoadView, BlindspotRendererMixi
     # BluePilot: Torque bar renderer (renders as crown strip inside gauge container)
     self._torque_bar = TorqueBarRendererBP(scale=3.0)
     self._power_flow_gauge_arched.set_torque_bar(self._torque_bar)
+    self._v1g2_overlay = V1G2OverlayBP()
 
     # BluePilot: Add confidence ball on left side (MADS beam + enhanced coloring)
     self._confidence_ball = ConfidenceBallTiciBP()
@@ -185,6 +187,7 @@ class AugmentedRoadViewBP(CameraViewBP, AugmentedRoadView, BlindspotRendererMixi
     # BluePilot: Render HUD, driver state before gauges and alerts
     self._hud_renderer.set_gradient_rect(self._content_rect)
     self._hud_renderer.render(ui_rect)
+    self._v1g2_overlay.render(ui_rect)
 
     bp_ui_log.scissor("AugRoadView", "reset (defensive)")
     # Defensive: re-establish scissor before drawing driver state and battery. Some HUD widgets
