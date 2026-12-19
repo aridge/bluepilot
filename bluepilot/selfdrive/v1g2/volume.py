@@ -39,12 +39,16 @@ class ZeroVolumeController:
   def note_device_volume(self, main_vol: int, mute_vol: int) -> None:
     main_vol = max(0, min(9, int(main_vol)))
     mute_vol = max(0, min(9, int(mute_vol)))
+    was_wanting = self._want_current_volume
     self._want_current_volume = False
     if self.zero_vol_active:
       return
     if main_vol > 0:
       self.saved_main = main_vol
       self.saved_mute = mute_vol
+      if was_wanting:
+        # Allow zero-volume write on the same tick after learning current volume.
+        self._last_write_mono = 0.0
     elif self.saved_main is None:
       return
 

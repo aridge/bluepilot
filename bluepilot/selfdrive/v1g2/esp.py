@@ -7,8 +7,9 @@ from enum import IntEnum
 
 SOF = 0xAA
 EOF = 0xAB
-DEFAULT_V1_DEVICE_ID = 8
-DEFAULT_CLIENT_DEVICE_ID = 10
+# Device IDs per ESP v3.015 (DI = 0xD0 + dest_id, OI = 0xE0 + src_id)
+DEFAULT_V1_DEVICE_ID = 0x0A  # V1 with checksum
+DEFAULT_CLIENT_DEVICE_ID = 0x04  # V1connection client
 
 # Packet identifiers (decimal IDs from the ESP specification)
 PI_INF_DISPLAY_DATA = 0x31

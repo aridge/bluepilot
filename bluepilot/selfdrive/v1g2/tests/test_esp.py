@@ -1,12 +1,13 @@
 import unittest
 
 from openpilot.bluepilot.selfdrive.v1g2.esp import (
+  DEFAULT_CLIENT_DEVICE_ID,
+  DEFAULT_V1_DEVICE_ID,
   PI_INF_DISPLAY_DATA,
   PI_REQ_CURRENT_VOLUME,
   PI_REQ_MUTE_ON,
   PI_REQ_WRITE_VOLUME,
   PI_RESP_ALERT_DATA,
-  PI_RESP_CURRENT_VOLUME,
   encode_mute_on,
   encode_req_current_volume,
   encode_start_alert_data,
@@ -26,10 +27,23 @@ class TestV1Esp(unittest.TestCase):
     self.assertEqual(len(pkt.payload), 8)
 
   def test_encode_mute_and_alert_start(self):
+    self.assertEqual(DEFAULT_V1_DEVICE_ID, 0x0A)
+    self.assertEqual(DEFAULT_CLIENT_DEVICE_ID, 0x04)
     mute = encode_mute_on()
+    self.assertEqual(mute[1], 0xDA)
+    self.assertEqual(mute[2], 0xE4)
     self.assertEqual(mute[3], PI_REQ_MUTE_ON)
     start = encode_start_alert_data()
     self.assertTrue(try_parse_packet(start))
+
+  def test_parse_v1_response_to_client(self):
+    # V1 (src 0x0A, OI 0xEA) -> client (dest 0x04, DI 0xD4), resp current volume
+    raw = bytes.fromhex("AAD4EA38030205AAAB")
+    pkt = try_parse_packet(raw)
+    self.assertIsNotNone(pkt)
+    self.assertEqual(pkt.src_id, DEFAULT_V1_DEVICE_ID)
+    self.assertEqual(pkt.dest_id, DEFAULT_CLIENT_DEVICE_ID)
+    self.assertEqual(parse_resp_current_volume(pkt.payload), (2, 5))
 
   def test_stream_feed(self):
     buf = bytearray()
