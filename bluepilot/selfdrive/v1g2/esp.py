@@ -19,6 +19,10 @@ PI_REQ_MUTE_OFF = 0x35
 PI_REQ_START_ALERT_DATA = 0x41
 PI_REQ_STOP_ALERT_DATA = 0x42
 PI_RESP_ALERT_DATA = 0x43
+PI_REQ_CURRENT_VOLUME = 0x37
+PI_RESP_CURRENT_VOLUME = 0x38
+PI_REQ_WRITE_VOLUME = 0x39
+WRITE_VOLUME_AUX_NO_EEPROM = 0x00
 
 
 class EspChecksumMode(IntEnum):
@@ -82,6 +86,22 @@ def encode_turn_off_main_display() -> bytes:
 
 def encode_turn_on_main_display() -> bytes:
   return build_packet(PI_REQ_TURN_ON_MAIN_DISPLAY)
+
+
+def encode_req_current_volume() -> bytes:
+  return build_packet(PI_REQ_CURRENT_VOLUME)
+
+
+def encode_write_volume(main_vol: int, mute_vol: int, aux0: int = WRITE_VOLUME_AUX_NO_EEPROM) -> bytes:
+  main_vol = max(0, min(9, int(main_vol)))
+  mute_vol = max(0, min(9, int(mute_vol)))
+  return build_packet(PI_REQ_WRITE_VOLUME, bytes([main_vol, mute_vol, aux0 & 0xFF]))
+
+
+def parse_resp_current_volume(payload: bytes) -> tuple[int, int] | None:
+  if len(payload) < 2:
+    return None
+  return int(payload[0]), int(payload[1])
 
 
 def detect_checksum_mode(src_id: int) -> EspChecksumMode:

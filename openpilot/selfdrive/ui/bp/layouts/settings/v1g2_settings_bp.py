@@ -106,10 +106,10 @@ def build_v1g2_settings(params: Params) -> list:
     _toggle(params, "V1G2SpeedDropEnabled", "Temporary speed drop", "Reduce target cruise speed under strong Ka/Laser alerts."),
     float_control_item(
       lambda: tr("Speed drop offset (km/h)"),
-      lambda: tr("Target = speed limit plus this (negative slows below limit)."),
+      lambda: tr("Temporary target = speed limit plus this tolerance (stored in km/h)."),
       param="V1G2SpeedDropOffsetKph",
       min_value=-30.0,
-      max_value=0.0,
+      max_value=30.0,
       step=1.0,
     ),
     float_control_item(
@@ -155,6 +155,30 @@ def build_v1g2_settings(params: Params) -> list:
       min_value=1,
       max_value=8,
       step=1,
+    ),
+    int_control_item(
+      lambda: tr("K min bars"),
+      lambda: tr("Minimum signal strength (1–8)."),
+      param="V1G2SpeedDropMinBarsK",
+      min_value=1,
+      max_value=8,
+      step=1,
+    ),
+    int_control_item(
+      lambda: tr("X min bars"),
+      lambda: tr("Minimum signal strength (1–8)."),
+      param="V1G2SpeedDropMinBarsX",
+      min_value=1,
+      max_value=8,
+      step=1,
+    ),
+    float_control_item(
+      lambda: tr("Zero volume below (km/h)"),
+      lambda: tr("Set V1G2 volume to 0 below this speed when connected (0 disables)."),
+      param="V1G2ZeroVolumeSpeedKph",
+      min_value=0.0,
+      max_value=80.0,
+      step=1.0,
     ),
     _toggle(params, "V1G2ShowHudOverlay", "Show onroad overlay", "Display V1G2 alert status on the driving view."),
   ]

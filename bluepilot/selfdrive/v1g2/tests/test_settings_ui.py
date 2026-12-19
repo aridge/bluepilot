@@ -16,11 +16,14 @@ V1G2_FLOAT_PARAMS = {
   "V1G2SpeedDropHoldSec",
   "V1G2SpeedDropCooldownSec",
   "V1G2SpeedDropMaxDecel",
+  "V1G2ZeroVolumeSpeedKph",
 }
 
 V1G2_INT_PARAMS = {
   "V1G2SpeedDropMinBarsKa",
   "V1G2SpeedDropMinBarsLaser",
+  "V1G2SpeedDropMinBarsK",
+  "V1G2SpeedDropMinBarsX",
 }
 
 

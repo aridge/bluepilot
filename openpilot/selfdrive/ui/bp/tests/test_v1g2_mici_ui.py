@@ -81,7 +81,26 @@ class TestV1G2MiciSettingsUi(OpenpilotTestCase):
     from openpilot.selfdrive.ui.bp.mici.layouts.settings.v1g2_mici import V1G2LayoutMici
     layout = V1G2LayoutMici(back_callback=mock.Mock())
     layout.show_event()
-    self.assertEqual(len(layout._scroller.items), 9)
+    self.assertEqual(len(layout._scroller.items), 10)
+
+  def test_v1g2_tolerances_mici_instantiates(self):
+    from openpilot.selfdrive.ui.bp.mici.layouts.settings.v1g2_tolerances_mici import (
+      V1G2KphSpeedParamControl,
+      V1G2TolerancesLayoutMici,
+    )
+    layout = V1G2TolerancesLayoutMici(back_callback=mock.Mock())
+    layout.show_event()
+    self.assertEqual(len(layout._scroller.items), 10)
+
+  def test_kph_speed_param_control_imperial_roundtrip(self):
+    from openpilot.selfdrive.ui.bp.mici.layouts.settings.v1g2_tolerances_mici import V1G2KphSpeedParamControl
+    from openpilot.common.constants import CV
+
+    with mock.patch.object(self.ui_state, "is_metric", False):
+      ctl = V1G2KphSpeedParamControl("test", "V1G2MuteOffsetKph", min_kph=0.0, max_kph=50.0)
+      ctl.params.put("V1G2MuteOffsetKph", 6.4, block=True)
+      displayed = ctl.get_param()
+      self.assertAlmostEqual(displayed, 6.4 * CV.KPH_TO_MPH, places=2)
 
   def test_bluepilot_mici_wires_v1g2_button(self):
     text = _MICI_BLUEPILOT.read_text(encoding="utf-8")

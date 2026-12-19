@@ -7,9 +7,16 @@ from dataclasses import dataclass, field
 from openpilot.bluepilot.selfdrive.v1g2.alert_data import RespAlertData, parse_resp_alert_data
 from openpilot.bluepilot.selfdrive.v1g2.config import V1G2Config
 from openpilot.bluepilot.selfdrive.v1g2.display_data import InfDisplayData, parse_inf_display_data
-from openpilot.bluepilot.selfdrive.v1g2.esp import EspPacket, PI_INF_DISPLAY_DATA, PI_RESP_ALERT_DATA
+from openpilot.bluepilot.selfdrive.v1g2.esp import (
+  EspPacket,
+  PI_INF_DISPLAY_DATA,
+  PI_RESP_ALERT_DATA,
+  PI_RESP_CURRENT_VOLUME,
+  parse_resp_current_volume,
+)
 from openpilot.bluepilot.selfdrive.v1g2.mute import AutoMuteController
 from openpilot.bluepilot.selfdrive.v1g2.speed_drop import RadarSnapshot, SpeedDropController
+from openpilot.bluepilot.selfdrive.v1g2.volume import ZeroVolumeController
 
 
 @dataclass
@@ -28,6 +35,7 @@ class V1G2Aggregator:
     self.rt = V1G2Runtime()
     self.mute = AutoMuteController()
     self.speed_drop = SpeedDropController()
+    self.zero_vol = ZeroVolumeController()
     self.speed_drop_active = False
 
   def ingest(self, packet: EspPacket) -> None:
@@ -51,6 +59,10 @@ class V1G2Aggregator:
         self.rt.alerts.append(alert)
       if alert.alert_index == alert.alert_count:
         self.rt.last_alert_table_mono = time.monotonic()
+    elif packet.packet_id == PI_RESP_CURRENT_VOLUME:
+      vol = parse_resp_current_volume(packet.payload)
+      if vol is not None:
+        self.zero_vol.ingest_volume_response(vol[0], vol[1])
 
   def snapshot(self, cfg: V1G2Config) -> RadarSnapshot:
     mono = time.monotonic()
@@ -72,8 +84,12 @@ class V1G2Aggregator:
     self.speed_drop_active = self.speed_drop.update(cfg, snap)
     return self.mute.update(cfg, v_ego, speed_limit_kph)
 
+  def tick_volume(self, cfg: V1G2Config, v_ego: float, *, connected: bool) -> bytes | None:
+    return self.zero_vol.update(cfg, v_ego, connected=connected)
+
   def clear(self) -> None:
     self.rt = V1G2Runtime()
     self.mute.reset()
     self.speed_drop.reset()
+    self.zero_vol.reset()
     self.speed_drop_active = False

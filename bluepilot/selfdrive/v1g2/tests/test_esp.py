@@ -2,11 +2,17 @@ import unittest
 
 from openpilot.bluepilot.selfdrive.v1g2.esp import (
   PI_INF_DISPLAY_DATA,
+  PI_REQ_CURRENT_VOLUME,
   PI_REQ_MUTE_ON,
+  PI_REQ_WRITE_VOLUME,
   PI_RESP_ALERT_DATA,
+  PI_RESP_CURRENT_VOLUME,
   encode_mute_on,
+  encode_req_current_volume,
   encode_start_alert_data,
+  encode_write_volume,
   feed_packets,
+  parse_resp_current_volume,
   try_parse_packet,
 )
 
@@ -32,3 +38,13 @@ class TestV1Esp(unittest.TestCase):
     pkts = feed_packets(buf)
     self.assertEqual(len(pkts), 2)
     self.assertEqual(pkts[1].packet_id, PI_RESP_ALERT_DATA)
+
+  def test_volume_encode_decode(self):
+    req = encode_req_current_volume()
+    self.assertEqual(req[3], PI_REQ_CURRENT_VOLUME)
+    write = encode_write_volume(3, 7, aux0=0)
+    self.assertEqual(write[3], PI_REQ_WRITE_VOLUME)
+    pkt = try_parse_packet(write)
+    self.assertIsNotNone(pkt)
+    self.assertEqual(pkt.payload, bytes([3, 7, 0]))
+    self.assertEqual(parse_resp_current_volume(bytes([5, 1])), (5, 1))
