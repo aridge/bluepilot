@@ -42,6 +42,7 @@ from openpilot.selfdrive.ui.bp.onroad.augmented_road_view_bp import GaugeStyle
 from openpilot.selfdrive.ui.bp.onroad.rendered_world import DRIVING_SCENE_RENDERED, DRIVING_SCENES_DRAWN, migrate_scenic_scene
 from openpilot.bluepilot.system.car_gps_bp import car_gps_supported
 from openpilot.bluepilot.system.fw_status import report as fw_status_report
+from openpilot.selfdrive.ui.bp.layouts.settings.v1g2_settings_bp import build_v1g2_settings
 
 
 def _saved_choice(params, key, enum_cls):
@@ -1114,6 +1115,8 @@ class BluePilotLayout(Widget):
         self._disable_BP_long,
         self._disable_dowhill_comp,
       ]) +
+      _section(tr("V1G2 Radar"), tr("Valentine One Gen2 Bluetooth"), sp_icons + "icon_vehicle.png",
+               build_v1g2_settings(self._params)) +
       lateral_section
     )
     # End BluePilot

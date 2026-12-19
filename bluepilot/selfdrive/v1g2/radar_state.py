@@ -1,0 +1,79 @@
+"""Aggregate V1G2 ESP packets into one cereal-friendly state."""
+from __future__ import annotations
+
+import time
+from dataclasses import dataclass, field
+
+from openpilot.bluepilot.selfdrive.v1g2.alert_data import RespAlertData, parse_resp_alert_data
+from openpilot.bluepilot.selfdrive.v1g2.config import V1G2Config
+from openpilot.bluepilot.selfdrive.v1g2.display_data import InfDisplayData, parse_inf_display_data
+from openpilot.bluepilot.selfdrive.v1g2.esp import EspPacket, PI_INF_DISPLAY_DATA, PI_RESP_ALERT_DATA
+from openpilot.bluepilot.selfdrive.v1g2.mute import AutoMuteController
+from openpilot.bluepilot.selfdrive.v1g2.speed_drop import RadarSnapshot, SpeedDropController
+
+
+@dataclass
+class V1G2Runtime:
+  connected: bool = False
+  last_rx_mono: float = 0.0
+  display: InfDisplayData | None = None
+  alerts: list[RespAlertData] = field(default_factory=list)
+  last_alert_table_mono: float = 0.0
+  pending_alert_count: int = 0
+  v1_soft_muted: bool = False
+
+
+class V1G2Aggregator:
+  def __init__(self):
+    self.rt = V1G2Runtime()
+    self.mute = AutoMuteController()
+    self.speed_drop = SpeedDropController()
+    self.speed_drop_active = False
+
+  def ingest(self, packet: EspPacket) -> None:
+    self.rt.connected = True
+    self.rt.last_rx_mono = time.monotonic()
+    if packet.packet_id == PI_INF_DISPLAY_DATA:
+      self.rt.display = parse_inf_display_data(packet.payload)
+      if self.rt.display is not None:
+        self.rt.v1_soft_muted = self.rt.display.soft_mute
+    elif packet.packet_id == PI_RESP_ALERT_DATA:
+      alert = parse_resp_alert_data(packet.payload)
+      if alert is None:
+        return
+      if alert.alert_count == 0:
+        self.rt.alerts = []
+        self.rt.last_alert_table_mono = time.monotonic()
+        return
+      if alert.alert_index == 1:
+        self.rt.alerts = [alert]
+      elif alert.alert_index > 1:
+        self.rt.alerts.append(alert)
+      if alert.alert_index == alert.alert_count:
+        self.rt.last_alert_table_mono = time.monotonic()
+
+  def snapshot(self, cfg: V1G2Config) -> RadarSnapshot:
+    mono = time.monotonic()
+    stale = (mono - self.rt.last_rx_mono) > cfg.stale_timeout_s if self.rt.last_rx_mono else True
+    disp = self.rt.display
+    return RadarSnapshot(
+      connected=self.rt.connected and not stale,
+      stale=stale,
+      display_signal=disp.signal_strength if disp else 0,
+      laser=bool(disp and disp.laser),
+      ka=bool(disp and disp.ka),
+      k=bool(disp and disp.k),
+      x=bool(disp and disp.x),
+      alerts=list(self.rt.alerts),
+    )
+
+  def tick(self, cfg: V1G2Config, v_ego: float, speed_limit_kph: float | None) -> str | None:
+    snap = self.snapshot(cfg)
+    self.speed_drop_active = self.speed_drop.update(cfg, snap)
+    return self.mute.update(cfg, v_ego, speed_limit_kph)
+
+  def clear(self) -> None:
+    self.rt = V1G2Runtime()
+    self.mute.reset()
+    self.speed_drop.reset()
+    self.speed_drop_active = False

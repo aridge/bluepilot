@@ -94,6 +94,7 @@ class UIState(UIStateSP):
         "rawAudioData",
       ] + self.sm_services_ext
       + (["carStateBP"] if is_bluepilot() else [])  # BluePilot: hybrid battery and drive data
+      + (["v1G2StateBP"] if is_bluepilot() else [])  # BluePilot: Valentine One Gen2 overlay
     )
 
     self.prime_state = PrimeState()
