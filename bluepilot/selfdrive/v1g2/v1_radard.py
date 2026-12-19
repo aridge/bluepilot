@@ -108,7 +108,7 @@ def main() -> None:
         if not connected and prev_connected:
           agg.zero_vol.on_ble_drop()
         prev_connected = connected
-        publish(pm, cfg, agg, ble_connected=False)
+        publish(pm, cfg, agg, ble_connected=False, sm=sm, v_ego=0.0, v_cruise=0.0)
         sm.update(0)
         rk.keep_time()
         continue
@@ -152,7 +152,8 @@ def main() -> None:
       elif connected and mute_cmd == "mute_off":
         ble.send(encode_mute_off())
 
-      publish(pm, cfg, agg, ble_connected=ble.connected)
+      v_cruise = float(sm["carState"].cruiseState.speed) if sm.valid["carState"] else 0.0
+      publish(pm, cfg, agg, ble_connected=ble.connected, sm=sm, v_ego=v_ego, v_cruise=v_cruise)
       rk.keep_time()
   except Exception:
     cloudlog.exception("v1_radard fatal")

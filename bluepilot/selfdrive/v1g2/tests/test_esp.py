@@ -28,17 +28,17 @@ class TestV1Esp(unittest.TestCase):
 
   def test_encode_mute_and_alert_start(self):
     self.assertEqual(DEFAULT_V1_DEVICE_ID, 0x0A)
-    self.assertEqual(DEFAULT_CLIENT_DEVICE_ID, 0x04)
+    self.assertEqual(DEFAULT_CLIENT_DEVICE_ID, 0x06)
     mute = encode_mute_on()
     self.assertEqual(mute[1], 0xDA)
-    self.assertEqual(mute[2], 0xE4)
+    self.assertEqual(mute[2], 0xE6)
     self.assertEqual(mute[3], PI_REQ_MUTE_ON)
     start = encode_start_alert_data()
     self.assertTrue(try_parse_packet(start))
 
   def test_parse_v1_response_to_client(self):
-    # V1 (src 0x0A, OI 0xEA) -> client (dest 0x04, DI 0xD4), resp current volume
-    raw = bytes.fromhex("AAD4EA38030205AAAB")
+    # V1 (src 0x0A, OI 0xEA) -> client (dest 0x06, DI 0xD6), resp current volume
+    raw = bytes.fromhex("AAD6EA38030205ACAB")
     pkt = try_parse_packet(raw)
     self.assertIsNotNone(pkt)
     self.assertEqual(pkt.src_id, DEFAULT_V1_DEVICE_ID)

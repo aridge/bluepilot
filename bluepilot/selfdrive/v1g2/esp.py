@@ -9,7 +9,7 @@ SOF = 0xAA
 EOF = 0xAB
 # Device IDs per ESP v3.015 (DI = 0xD0 + dest_id, OI = 0xE0 + src_id)
 DEFAULT_V1_DEVICE_ID = 0x0A  # V1 with checksum
-DEFAULT_CLIENT_DEVICE_ID = 0x04  # V1connection client
+DEFAULT_CLIENT_DEVICE_ID = 0x06  # V1CONNECTION (AndroidESPLibrary2 DeviceId)
 
 # Packet identifiers (decimal IDs from the ESP specification)
 PI_INF_DISPLAY_DATA = 0x31

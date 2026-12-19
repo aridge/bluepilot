@@ -115,7 +115,7 @@ class V1BleTransport:
       future.result(timeout=8.0)
       return True
     except Exception:
-      logger.debug("V1 BLE write failed", exc_info=True)
+      logger.warning("V1 BLE write failed", exc_info=True)
       return False
 
   def _thread_main(self) -> None:
@@ -357,7 +357,7 @@ class V1BleTransport:
       return
     intro = await self._session_bus.introspect(BLUEZ, char_path)
     iface = self._session_bus.get_proxy_object(BLUEZ, char_path, intro).get_interface(GATT_CHAR_IFACE)
-    await iface.call_write_value(list(data), {})
+    await iface.call_write_value(bytes(data), {})
 
   async def _get_managed_objects(self, bus) -> dict:
     intro = await bus.introspect(BLUEZ, OM_PATH)

@@ -2,7 +2,13 @@ import unittest
 from types import SimpleNamespace
 from openpilot.bluepilot.selfdrive.v1g2.alert_data import RespAlertData, V1Band, V1Direction
 from openpilot.bluepilot.selfdrive.v1g2.config import V1G2Config
-from openpilot.bluepilot.selfdrive.v1g2.speed_drop import RadarSnapshot, SpeedDropController, alert_triggers_drop, v1g2_plan_target
+from openpilot.bluepilot.selfdrive.v1g2.speed_drop import (
+  RadarSnapshot,
+  SpeedDropController,
+  alert_triggers_drop,
+  speed_drop_intervening,
+  v1g2_plan_target,
+)
 
 
 def _cfg(**kw) -> V1G2Config:
@@ -41,25 +47,61 @@ class TestSpeedDrop(unittest.TestCase):
     v_cruise = 30.0
     self.assertEqual(v1g2_plan_target(sm, 20.0, v_cruise, 0.0, cfg=_cfg(enabled=False)), (v_cruise, 0.0))
 
-  def test_plan_clamps_downward(self):
-    cfg = _cfg(speed_drop_offset_kph=-10.0)
+  def _driving_sm(self, *, speed_drop_active=True, cruise_enabled=True, v_cruise_ms=100 / 3.6, limit_kph=100.0):
     state = SimpleNamespace(
-      connected=True, stale=False, speedDropActive=True,
+      connected=True, stale=False, speedDropActive=speed_drop_active,
       displaySignalStrength=5, laserActive=False, kaActive=True, kActive=False, xActive=False,
     )
     plan = SimpleNamespace(speedLimit=SimpleNamespace(
-      resolver=SimpleNamespace(speedLimitValid=True, speedLimit=100.0, speedLimitLastValid=False, speedLimitLast=0.0),
+      resolver=SimpleNamespace(speedLimitValid=True, speedLimit=limit_kph, speedLimitLastValid=False, speedLimitLast=0.0),
     ))
+    car = SimpleNamespace(
+      cruiseState=SimpleNamespace(enabled=cruise_enabled, speed=v_cruise_ms),
+    )
 
     class SM:
-      valid = {"v1G2StateBP": True, "longitudinalPlanSP": True}
+      valid = {"v1G2StateBP": True, "longitudinalPlanSP": True, "carState": True}
 
       def __getitem__(self, key):
         if key == "v1G2StateBP":
           return state
+        if key == "carState":
+          return car
         return plan
 
+    return SM()
+
+  def test_speed_drop_intervening_stopped(self):
+    cfg = _cfg(speed_drop_offset_kph=4.8)
+    sm = self._driving_sm()
+    self.assertFalse(speed_drop_intervening(cfg, sm, 0.0, 30.0, alert_active=True))
+
+  def test_speed_drop_intervening_unengaged(self):
+    cfg = _cfg(speed_drop_offset_kph=4.8)
+    sm = self._driving_sm(cruise_enabled=False)
+    self.assertFalse(speed_drop_intervening(cfg, sm, 10.0, 30.0, alert_active=True))
+
+  def test_speed_drop_intervening_below_target(self):
+    cfg = _cfg(speed_drop_offset_kph=4.8)
+    limit_ms = (100.0 + 4.8) / 3.6
+    sm = self._driving_sm(v_cruise_ms=limit_ms)
+    self.assertFalse(speed_drop_intervening(cfg, sm, 10.0, limit_ms, alert_active=True))
+
+  def test_speed_drop_intervening_actively_reducing(self):
+    cfg = _cfg(speed_drop_offset_kph=4.8)
+    v_cruise = 110 / 3.6
+    sm = self._driving_sm(v_cruise_ms=v_cruise)
+    self.assertTrue(speed_drop_intervening(cfg, sm, 20.0, v_cruise, alert_active=True))
+
+  def test_plan_clamps_downward(self):
+    cfg = _cfg(speed_drop_offset_kph=-10.0)
     v_cruise = 100 / 3.6
-    target, a = v1g2_plan_target(SM(), v_cruise, v_cruise, 0.0, cfg=cfg)
+    target, a = v1g2_plan_target(self._driving_sm(), v_cruise, v_cruise, 0.0, cfg=cfg)
     self.assertLess(target, v_cruise)
     self.assertEqual(a, cfg.speed_drop_max_decel)
+
+  def test_plan_fail_open_when_stopped(self):
+    cfg = _cfg(speed_drop_offset_kph=-10.0)
+    v_cruise = 100 / 3.6
+    out = v1g2_plan_target(self._driving_sm(), 0.0, v_cruise, 0.0, cfg=cfg)
+    self.assertEqual(out, (v_cruise, 0.0))
