@@ -112,6 +112,34 @@ class SpeedDropController:
     return self.active and mono >= self._cooldown_until
 
 
+_MIN_INTERVENE_V_EGO_MS = 0.5
+
+
+def speed_drop_intervening(
+  cfg: V1G2Config,
+  sm,
+  v_ego: float,
+  v_cruise: float,
+  *,
+  alert_active: bool,
+) -> bool:
+  """True when an alert-driven drop should affect cruise/HUD (not merely armed at a stop)."""
+  if not cfg.enabled or not cfg.speed_drop or not alert_active:
+    return False
+  if v_ego <= _MIN_INTERVENE_V_EGO_MS:
+    return False
+  if not getattr(sm, "valid", {}).get("carState", False):
+    return False
+  cs = sm["carState"]
+  if not cs.cruiseState.enabled:
+    return False
+  limit_kph = _speed_limit_kph(sm)
+  if limit_kph is None:
+    return False
+  target_ms = kph_to_ms(limit_kph + cfg.speed_drop_offset_kph)
+  return v_cruise > target_ms
+
+
 def v1g2_plan_target(
   sm,
   v_ego: float,
@@ -141,7 +169,11 @@ def v1g2_plan_target(
   if limit_kph is None:
     return v_cruise, a_ego
 
+  if not speed_drop_intervening(cfg, sm, v_ego, v_cruise, alert_active=True):
+    return v_cruise, a_ego
+
   target_ms = kph_to_ms(limit_kph + cfg.speed_drop_offset_kph)
+
   target_ms = min(target_ms, v_cruise)
   if target_ms >= v_cruise:
     return v_cruise, a_ego

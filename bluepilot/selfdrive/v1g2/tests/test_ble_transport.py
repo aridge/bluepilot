@@ -1,6 +1,8 @@
 import unittest
 from unittest.mock import MagicMock, patch
 
+from dbus_next.signature import SignatureTree
+
 from openpilot.bluepilot.selfdrive.v1g2.ble_client import V1BleTransport, CHAR_WRITE_SHORT
 from openpilot.bluepilot.selfdrive.v1g2.bluez_helpers import normalize_uuid
 
@@ -25,6 +27,13 @@ class TestV1BleTransport(unittest.TestCase):
     n0 = t._config_nonce
     t.bump_config()
     self.assertEqual(t._config_nonce, n0 + 1)
+
+  def test_async_write_passes_bytes_for_ay_signature(self):
+    tree = SignatureTree("ay")
+    payload = bytes([0xAA, 0x37, 0x01])
+    tree.verify([payload])
+    with self.assertRaises(Exception):
+      tree.verify([list(payload)])
 
   def test_clear_address_helper(self):
     from unittest.mock import MagicMock

@@ -8,6 +8,7 @@ from openpilot.cereal import messaging, custom
 from openpilot.bluepilot.selfdrive.v1g2.alert_data import V1Band, V1Direction
 from openpilot.bluepilot.selfdrive.v1g2.config import V1G2Config
 from openpilot.bluepilot.selfdrive.v1g2.radar_state import V1G2Aggregator
+from openpilot.bluepilot.selfdrive.v1g2.speed_drop import speed_drop_intervening
 
 BandMsg = custom.V1G2StateBP.Band
 DirMsg = custom.V1G2StateBP.Direction
@@ -37,6 +38,9 @@ def publish(
   agg: V1G2Aggregator,
   *,
   ble_connected: bool,
+  sm=None,
+  v_ego: float = 0.0,
+  v_cruise: float = 0.0,
 ) -> None:
   msg = messaging.new_message("v1G2StateBP")
   mono = time.monotonic()
@@ -50,7 +54,12 @@ def publish(
   st.stale = stale or not agg.rt.connected
   st.bpMuted = agg.mute.bp_wants_mute
   st.v1SoftMuted = agg.rt.v1_soft_muted
-  st.speedDropActive = cfg.enabled and agg.speed_drop_active
+  if sm is not None:
+    st.speedDropActive = speed_drop_intervening(
+      cfg, sm, v_ego, v_cruise, alert_active=agg.speed_drop_active,
+    )
+  else:
+    st.speedDropActive = False
   st.lastRxMono = float(agg.rt.last_rx_mono)
 
   disp = agg.rt.display
