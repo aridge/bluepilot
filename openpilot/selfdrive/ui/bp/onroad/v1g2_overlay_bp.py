@@ -9,6 +9,13 @@ from openpilot.selfdrive.ui.onroad.hud_renderer import FONT_SIZES, COLORS
 from openpilot.system.ui.lib.application import FontWeight, gui_app
 
 
+def format_idle_display_line(*, connected: bool, bogey_count: int, signal_strength: int) -> str:
+  """HUD line when display is valid but there is no active alert."""
+  if bogey_count == 0 and signal_strength == 0:
+    return "Linked · Clear" if connected else "Clear · 0/8"
+  return f"Bogey {bogey_count}  bars {signal_strength}/8"
+
+
 class V1G2OverlayBP:
   def __init__(self):
     self._params = Params()
@@ -65,7 +72,11 @@ class V1G2OverlayBP:
       self._draw_line(bars, box.x + 10, y)
     elif st.displayValid:
       self._draw_line(
-        f"Bogey {st.bogeyCount}  bars {st.displaySignalStrength}/8",
+        format_idle_display_line(
+          connected=bool(st.connected),
+          bogey_count=int(st.bogeyCount),
+          signal_strength=int(st.displaySignalStrength),
+        ),
         box.x + 10,
         y,
       )

@@ -56,7 +56,7 @@ def publish(
   disp = agg.rt.display
   if disp:
     st.displayValid = True
-    st.bogeyCount = disp.bogey_tens * 10 + disp.bogey_ones
+    st.bogeyCount = disp.bogey_count
     st.displaySignalStrength = disp.signal_strength
     st.laserActive = disp.laser
     st.kaActive = disp.ka

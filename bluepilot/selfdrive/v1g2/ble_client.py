@@ -196,7 +196,28 @@ class V1BleTransport:
 
     await self._watch_until_drop(bus, device_path, nonce_at_start)
 
+  async def _ensure_adapter_powered(self, bus) -> None:
+    """BlueZ leaves hci0 Powered=false when Companion Bluetooth never enabled it."""
+    try:
+      from dbus_next import Variant
+    except ImportError:
+      return
+    try:
+      intro = await bus.introspect(BLUEZ, ADAPTER)
+      adapter = bus.get_proxy_object(BLUEZ, ADAPTER, intro)
+      props = adapter.get_interface(PROPERTIES_IFACE)
+      try:
+        powered = variant_value(await props.call_get("org.bluez.Adapter1", "Powered"))
+        if powered is True:
+          return
+      except Exception:
+        pass
+      await props.call_set("org.bluez.Adapter1", "Powered", Variant("b", True))
+    except Exception:
+      logger.debug("V1G2: could not power hci0 adapter", exc_info=True)
+
   async def _discover_device(self, bus) -> tuple[str | None, str | None]:
+    await self._ensure_adapter_powered(bus)
     objects = await self._get_managed_objects(bus)
     saved = self._get_address()
     path, mac = find_v1_device(objects, saved_address=saved, service_uuid=SERVICE_UUID_V1)
@@ -210,11 +231,10 @@ class V1BleTransport:
     adapter = bus.get_proxy_object(BLUEZ, ADAPTER, intro).get_interface("org.bluez.Adapter1")
     discovery = False
     try:
-      try:
-        from dbus_next import Variant
-        await adapter.call_start_discovery({"Transport": Variant("s", "le")})
-      except Exception:
-        await adapter.call_start_discovery()
+      from dbus_next import Variant
+      with contextlib.suppress(Exception):
+        await adapter.call_set_discovery_filter({"Transport": Variant("s", "le")})
+      await adapter.call_start_discovery()
       discovery = True
       deadline = time.monotonic() + DISCOVERY_TIMEOUT_S
       while time.monotonic() < deadline:
@@ -234,6 +254,7 @@ class V1BleTransport:
     return None, None
 
   async def _connect_and_gatt(self, bus, device_path: str) -> None:
+    await self._ensure_adapter_powered(bus)
     intro = await bus.introspect(BLUEZ, device_path)
     dev = bus.get_proxy_object(BLUEZ, device_path, intro)
     dev_iface = dev.get_interface(DEVICE_IFACE)
