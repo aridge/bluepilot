@@ -18,21 +18,13 @@ _MICI_V1G2 = _BP_UI / "mici/layouts/settings/v1g2_mici.py"
 _MICI_BLUEPILOT = _BP_UI / "mici/layouts/settings/bluepilot.py"
 
 
-class TestV1G2OverlayIdleText(unittest.TestCase):
-  def test_clear_linked_idle_line(self):
-    from openpilot.selfdrive.ui.bp.onroad.v1g2_overlay_bp import format_idle_display_line
-    self.assertEqual(
-      format_idle_display_line(connected=True, bogey_count=0, signal_strength=0),
-      "Linked · Clear",
-    )
-    self.assertEqual(
-      format_idle_display_line(connected=False, bogey_count=0, signal_strength=0),
-      "Clear · 0/8",
-    )
-    self.assertEqual(
-      format_idle_display_line(connected=True, bogey_count=3, signal_strength=2),
-      "Bogey 3  bars 2/8",
-    )
+class TestV1G2InterventionLabel(unittest.TestCase):
+  def test_label_only_when_intervening(self):
+    from openpilot.selfdrive.ui.bp.onroad.v1g2_overlay_bp import intervention_label
+    self.assertIsNone(intervention_label(speed_drop_active=False, bp_muted=False))
+    self.assertEqual(intervention_label(speed_drop_active=True, bp_muted=False), "SLOW")
+    self.assertEqual(intervention_label(speed_drop_active=False, bp_muted=True), "MUTE")
+    self.assertEqual(intervention_label(speed_drop_active=True, bp_muted=True), "SLOW · MUTE")
 
 
 class TestV1G2MiciSettingsSource(unittest.TestCase):
@@ -60,6 +52,31 @@ class TestV1G2MiciSettingsUi(OpenpilotTestCase):
       patch.start()
       self.addCleanup(patch.stop)
 
+  def _overlay_ready(self):
+    from openpilot.selfdrive.ui.bp.onroad.v1g2_overlay_bp import V1G2OverlayBP
+    overlay = V1G2OverlayBP()
+    Params().put_bool("V1G2Enabled", True)
+    Params().put_bool("V1G2ShowHudOverlay", True)
+    overlay._enabled = True
+    overlay._show = True
+    overlay._counter = 60
+    return overlay
+
+  def _render_with_state(self, overlay, st):
+    fake_sm = mock.Mock()
+    fake_sm.valid = {"v1G2StateBP": True}
+    fake_sm.__getitem__ = mock.Mock(return_value=st)
+    with mock.patch.object(self.ui_state, "sm", fake_sm), \
+         mock.patch.object(rl, "draw_rectangle_rounded") as draw_round, \
+         mock.patch.object(rl, "draw_rectangle_rounded_lines_ex") as draw_line, \
+         mock.patch.object(rl, "draw_text_ex") as draw_text, \
+         mock.patch(
+           "openpilot.selfdrive.ui.bp.onroad.v1g2_overlay_bp.measure_text_cached",
+           return_value=rl.Vector2(80, 20),
+         ):
+      overlay.render(MICI_RECT)
+    return draw_round, draw_line, draw_text
+
   def test_v1g2_layout_mici_instantiates_with_scroller_children(self):
     from openpilot.selfdrive.ui.bp.mici.layouts.settings.v1g2_mici import V1G2LayoutMici
     layout = V1G2LayoutMici(back_callback=mock.Mock())
@@ -82,32 +99,55 @@ class TestV1G2MiciSettingsUi(OpenpilotTestCase):
       view._v1g2_overlay.render(MICI_RECT)
 
   def test_overlay_skips_draw_when_disabled(self):
-    from openpilot.selfdrive.ui.bp.onroad.v1g2_overlay_bp import V1G2OverlayBP
-    overlay = V1G2OverlayBP()
     Params().put_bool("V1G2Enabled", False)
+    Params().put_bool("V1G2ShowHudOverlay", False)
+    overlay = self._overlay_ready()
     overlay._enabled = False
-    with mock.patch.object(rl, "draw_rectangle_rounded") as draw:
-      overlay.render(MICI_RECT)
-    draw.assert_not_called()
-
-  def test_overlay_draws_when_enabled_and_sm_valid(self):
-    from openpilot.selfdrive.ui.bp.onroad.v1g2_overlay_bp import V1G2OverlayBP
-    overlay = V1G2OverlayBP()
-    Params().put_bool("V1G2Enabled", True)
-    Params().put_bool("V1G2ShowHudOverlay", True)
-    overlay._enabled = True
-    overlay._show = True
-    overlay._counter = 60
-    st = SimpleNamespace(
-      enabled=True, connected=True, speedDropActive=False, bpMuted=False, v1SoftMuted=False,
-      alertValid=False, displayValid=False,
+    overlay._show = False
+    overlay._counter = 0
+    draw_round, _, _ = self._render_with_state(
+      overlay,
+      SimpleNamespace(enabled=True, speedDropActive=True, bpMuted=False),
     )
-    fake_sm = mock.Mock()
-    fake_sm.valid = {"v1G2StateBP": True}
-    fake_sm.__getitem__ = mock.Mock(return_value=st)
-    with mock.patch.object(self.ui_state, "sm", fake_sm), \
-         mock.patch.object(rl, "draw_rectangle_rounded"), \
-         mock.patch.object(rl, "draw_rectangle_rounded_lines_ex"), \
-         mock.patch.object(rl, "draw_text_ex") as draw_text:
-      overlay.render(MICI_RECT)
-    self.assertGreater(draw_text.call_count, 0)
+    draw_round.assert_not_called()
+
+  def test_overlay_draws_nothing_without_intervention(self):
+    overlay = self._overlay_ready()
+    draw_round, _, draw_text = self._render_with_state(
+      overlay,
+      SimpleNamespace(
+        enabled=True,
+        connected=True,
+        speedDropActive=False,
+        bpMuted=False,
+        alertValid=True,
+        displayValid=True,
+      ),
+    )
+    draw_round.assert_not_called()
+    draw_text.assert_not_called()
+
+  def test_overlay_pill_slow_mute_combined(self):
+    overlay = self._overlay_ready()
+    _, _, draw_text = self._render_with_state(
+      overlay,
+      SimpleNamespace(enabled=True, speedDropActive=True, bpMuted=True),
+    )
+    self.assertEqual(draw_text.call_count, 1)
+    self.assertEqual(draw_text.call_args[0][1], "SLOW · MUTE")
+
+  def test_overlay_pill_slow_only(self):
+    overlay = self._overlay_ready()
+    _, _, draw_text = self._render_with_state(
+      overlay,
+      SimpleNamespace(enabled=True, speedDropActive=True, bpMuted=False),
+    )
+    self.assertEqual(draw_text.call_args[0][1], "SLOW")
+
+  def test_overlay_pill_mute_only(self):
+    overlay = self._overlay_ready()
+    _, _, draw_text = self._render_with_state(
+      overlay,
+      SimpleNamespace(enabled=True, speedDropActive=False, bpMuted=True),
+    )
+    self.assertEqual(draw_text.call_args[0][1], "MUTE")
