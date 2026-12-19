@@ -108,6 +108,7 @@ _services: dict[str, tuple] = {
   "mapAheadBP": (True, 2., 1),
   # BluePilot: the DC charge screen (F-150 Lightning), once a second while a DC charge session runs
   "dcChargeBP": (True, 1., 1),
+  "v1G2StateBP": (True, 20., 10),
   # End BluePilot
 
   # debug

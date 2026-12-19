@@ -1,0 +1,1 @@
+"""Valentine One Gen2 integration for BluePilot."""

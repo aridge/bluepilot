@@ -331,6 +331,7 @@ struct LongitudinalPlanSP @0xf35cc4560bbf6ec2 {
     sccVision @1;
     sccMap @2;
     speedLimitAssist @3;
+    v1g2Radar @4;  # BluePilot: temporary slowdown under V1G2 alerts
   }
 
   struct E2eAlerts {
@@ -817,7 +818,52 @@ struct CarStateBP @0xb057204d7deadf3f {
   }
 }
 
-struct CustomReserved15 @0xbd443b539493bc68 {
+struct V1G2StateBP @0xbd443b539493bc68 {
+  enabled @0 :Bool;
+  connected @1 :Bool;
+  stale @2 :Bool;
+  bpMuted @3 :Bool;
+  v1SoftMuted @4 :Bool;
+  speedDropActive @5 :Bool;
+  lastRxMono @6 :Float32;
+
+  displayValid @7 :Bool;
+  bogeyCount @8 :UInt8;
+  displaySignalStrength @9 :UInt8;
+  laserActive @10 :Bool;
+  kaActive @11 :Bool;
+  kActive @12 :Bool;
+  xActive @13 :Bool;
+  muteIndicator @14 :Bool;
+  alertFront @15 :Bool;
+  alertSide @16 :Bool;
+  alertRear @17 :Bool;
+
+  alertValid @18 :Bool;
+  alertCount @19 :UInt8;
+  alertIndex @20 :UInt8;
+  band @21 :Band;
+  direction @22 :Direction;
+  frequencyGhz @23 :Float32;
+  frontSignal @24 :UInt8;
+  rearSignal @25 :UInt8;
+  priorityAlert @26 :Bool;
+
+  enum Band {
+    unknown @0;
+    laser @1;
+    xBand @2;
+    kBand @3;
+    kaBand @4;
+    kuBand @5;
+  }
+
+  enum Direction {
+    unknown @0;
+    front @1;
+    side @2;
+    rear @3;
+  }
 }
 
 struct CustomReserved16 @0xfc6241ed8877b611 {

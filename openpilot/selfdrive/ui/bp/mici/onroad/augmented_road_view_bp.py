@@ -33,6 +33,7 @@ from openpilot.selfdrive.ui.bp.lib.bpview_screen import (DRIFT_STEP_FOUR, HIDE_S
 # BluePilot: swipe-down shortcut to lateral debug screen
 from openpilot.selfdrive.ui.bp.mici.onroad.lateral_debug_mici import LateralDebugMici
 from openpilot.selfdrive.ui.bp.mici.onroad.rad_racer_mici import RadRacerThemeMici
+from openpilot.selfdrive.ui.bp.onroad.v1g2_overlay_bp import V1G2OverlayBP
 from openpilot.selfdrive.ui.bp.mici.onroad.dashboard_mici import DashboardMici
 from openpilot.system.ui.widgets import Widget
 # BluePilot: unified theme selector (BPThemePack param)
@@ -152,6 +153,7 @@ class MiciAugmentedRoadViewBP(MiciCameraViewBP, AugmentedRoadView, BlindspotRend
 
     # BluePilot: Rad Racer 8-bit theme (MICI-scaled; no gauge cluster on the small screen)
     self._rad_racer_theme = RadRacerThemeMici()
+    self._v1g2_overlay = V1G2OverlayBP()
     # BluePilot: Dashboard theme, an instrument panel in place of the road view
     self._dashboard = DashboardMici()
 
@@ -393,6 +395,7 @@ class MiciAugmentedRoadViewBP(MiciCameraViewBP, AugmentedRoadView, BlindspotRend
     self._render_egpu_icon()
     self._alert_renderer.render(self._content_rect)
     self._hud_renderer.render(self._content_rect)
+    self._v1g2_overlay.render(self._content_rect)
 
     bp_ui_log.scissor("MiciAugRoadView", "end")
     rl.end_scissor_mode()

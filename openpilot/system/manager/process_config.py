@@ -198,7 +198,12 @@ if is_bluepilot():
 
   # BluePilot: paired phones can reconnect onroad. The live profile enforces the separate preview permissions.
   from openpilot.bluepilot.system.bluetooth import setup as bluetooth_setup
+  # BluePilot: Companion Bluetooth + V1G2 BLE (non-critical; not in controlsd processNotRunning)
   procs += [PythonProcess("bp_bluetooth", bluetooth_setup.__name__, bluetooth_setup.should_run, enabled=COMMA_HARDWARE)]
+  from openpilot.bluepilot.selfdrive.v1g2 import gate as v1g2_gate
+  procs += [
+    PythonProcess("v1_radard", "openpilot.bluepilot.selfdrive.v1g2.v1_radard", v1g2_gate.should_run, enabled=COMMA_HARDWARE),
+  ]
   # End BluePilot
 
   # BluePilot: JetLink's gadget owner, after models_manager. Onroad and offroad while the link is on: a gadget whose

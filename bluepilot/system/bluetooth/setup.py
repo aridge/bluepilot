@@ -170,10 +170,31 @@ def hold_network() -> None:
       pass
 
 
+def _v1g2_enabled(params) -> bool:
+  if params is None:
+    return False
+  try:
+    return params.get_bool("V1G2Enabled")
+  except Exception:
+    return False
+
+
+def _v1g2_enabled_runtime() -> bool:
+  try:
+    from openpilot.common.params import Params
+    return Params().get_bool("V1G2Enabled")
+  except Exception:
+    return False
+
+
 def should_run(started, params, CP) -> bool:
   from bluepilot.system.bluetooth import bond
 
-  return enabled() and available() and (not started or bond.paired())
+  if not available():
+    return False
+  if _v1g2_enabled(params):
+    return True
+  return enabled() and (not started or bond.paired())
 
 
 def fail(message: str) -> None:
@@ -210,6 +231,8 @@ def main() -> None:
   def available_in_phase():
     # Reading the phase twice can miss the transition back to parked and stop the supervisor even
     # though manager still wants it running. GATT checks the phase separately before every operation.
+    if _v1g2_enabled_runtime():
+      return True
     return pairing.parked() or (enabled() and bond.paired())
 
   if not available():
