@@ -102,7 +102,8 @@ class TestSpeedDrop(unittest.TestCase):
     v_cruise = 100 / 3.6
     target, a = v1g2_plan_target(self._driving_sm(), v_cruise, v_cruise, 0.0, cfg=cfg)
     self.assertLess(target, v_cruise)
-    self.assertEqual(a, cfg.speed_drop_max_decel)
+    from openpilot.bluepilot.selfdrive.v1g2.speed_drop_decel import nearest_speed_drop_max_decel
+    self.assertEqual(a, nearest_speed_drop_max_decel(cfg.speed_drop_max_decel))
 
   def test_plan_fail_open_when_stopped(self):
     cfg = _cfg(speed_drop_offset_kph=-10.0)

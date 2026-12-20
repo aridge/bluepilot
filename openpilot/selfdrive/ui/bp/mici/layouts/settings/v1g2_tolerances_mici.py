@@ -14,7 +14,14 @@ from openpilot.selfdrive.ui.bp.lib.v1g2_kph_units import (
   v1g2_kph_to_display,
 )
 from openpilot.selfdrive.ui.bp.mici.widgets.button_bp import BigParamControlBP
-from openpilot.selfdrive.ui.bp.mici.widgets.floatbutton import BigParamFloatControl, BigParamIntControl
+from openpilot.bluepilot.selfdrive.v1g2.speed_drop_decel import (
+  SPEED_DROP_DECEL_PARAM,
+  SPEED_DROP_DECEL_PRESETS,
+  preset_index_for_decel,
+  read_speed_drop_max_decel,
+  write_speed_drop_max_decel,
+)
+from openpilot.selfdrive.ui.bp.mici.widgets.floatbutton import BigParamFloatControl, BigParamIntControl, BigParamStepControl
 from openpilot.selfdrive.ui.ui_state import ui_state
 from openpilot.system.ui.widgets.scroller import NavScroller
 
@@ -78,6 +85,26 @@ class V1G2KphSpeedParamControl(BigParamFloatControl):
     super()._update_state()
 
 
+class V1G2SpeedDropDecelControl(BigParamStepControl):
+  """Cycle V1G2 speed-drop deceleration presets (stored as m/s² in Params)."""
+
+  def __init__(self, text: str):
+    super().__init__(text, SPEED_DROP_DECEL_PARAM, min=0, max=len(SPEED_DROP_DECEL_PRESETS) - 1, step=1)
+
+  def get_param(self) -> float:
+    idx = preset_index_for_decel(read_speed_drop_max_decel(self.params))
+    return float(idx)
+
+  def set_param(self, value: float) -> None:
+    idx = int(round(max(0, min(len(SPEED_DROP_DECEL_PRESETS) - 1, value))))
+    write_speed_drop_max_decel(self.params, SPEED_DROP_DECEL_PRESETS[idx].mps2, block=True)
+    self.update_label(idx)
+
+  def _format_value(self, value) -> str:
+    idx = int(round(value))
+    return SPEED_DROP_DECEL_PRESETS[idx].label
+
+
 class V1G2TolerancesLayoutMici(NavScroller):
   def __init__(self, back_callback: Callable[[], None] | None = None):
     super().__init__()
@@ -97,6 +124,7 @@ class V1G2TolerancesLayoutMici(NavScroller):
         max=120.0,
         step=5.0,
       ),
+      V1G2SpeedDropDecelControl("speed drop decel"),
       V1G2KphSpeedParamControl(
         "auto-mute offset",
         "V1G2MuteOffsetKph",
