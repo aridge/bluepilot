@@ -24,13 +24,13 @@ def main():
 
   gps_location_service = get_gps_location_service(params)
   ignore_services = ["liveMapDataSP", "carStateSP", "selfdriveStateSP", gps_location_service,
-                     "controllerStateBP"]  # BluePilot: the steering's lateral acceleration limit, for the curve speed
+                     "controllerStateBP", "v1G2StateBP"]  # BluePilot: optional / fail-open when absent
 
   ldw = LaneDepartureWarning()
   longitudinal_planner = LongitudinalPlanner(CP, CP_SP)
   pm = messaging.PubMaster(['longitudinalPlan', 'driverAssistance', 'longitudinalPlanSP'])
   sm = messaging.SubMaster(['carControl', 'carState', 'controlsState', 'radarState', 'modelV2', 'selfdriveState', 'vehicleParameters',
-                            'liveMapDataSP', 'carStateSP', 'selfdriveStateSP', gps_location_service, 'controllerStateBP'],
+                            'liveMapDataSP', 'carStateSP', 'selfdriveStateSP', gps_location_service, 'controllerStateBP', 'v1G2StateBP'],
                            poll='modelV2', ignore_alive=ignore_services, ignore_avg_freq=ignore_services, ignore_valid=ignore_services)
 
   while True:

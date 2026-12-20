@@ -56,6 +56,13 @@ class LongitudinalPlannerSP:
   def output_should_stop(self, should_stop: bool) -> None:
     self.stop_hold.update(should_stop)
 
+  def _resolver_speed_limit_ms(self) -> float | None:
+    if self.resolver.speed_limit_valid:
+      return float(self.resolver.speed_limit)
+    if self.resolver.speed_limit_last_valid:
+      return float(self.resolver.speed_limit_last)
+    return None
+
   def update_targets(self, sm: messaging.SubMaster, v_ego: float, a_ego: float, v_cruise: float) -> tuple[float, float]:
     CS = sm['carState']
     v_cruise_cluster_kph = min(CS.vCruiseCluster, V_CRUISE_MAX)
@@ -86,7 +93,10 @@ class LongitudinalPlannerSP:
     from openpilot.common.bluepilot import is_bluepilot
     if is_bluepilot():
       from openpilot.bluepilot.selfdrive.v1g2.speed_drop import v1g2_plan_target
-      targets[LongitudinalPlanSource.v1g2Radar] = v1g2_plan_target(sm, v_ego, v_cruise, self.output_a_target)
+      limit_ms = self._resolver_speed_limit_ms()
+      targets[LongitudinalPlanSource.v1g2Radar] = v1g2_plan_target(
+        sm, v_ego, v_cruise, self.output_a_target, speed_limit_ms=limit_ms,
+      )
     # End BluePilot
 
     self.source = min(targets, key=lambda k: targets[k][0])

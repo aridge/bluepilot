@@ -13,3 +13,10 @@ def speed_limit_kph_from_sm(sm) -> float | None:
   if sl.speedLimitLastValid and sl.speedLimitLast > 0:
     return float(sl.speedLimitLast) * CV.MS_TO_KPH
   return None
+
+
+def speed_limit_kph_for_plan(sm, speed_limit_ms: float | None = None) -> float | None:
+  """Prefer resolver m/s from plannerd; fall back to published longitudinalPlanSP when omitted."""
+  if speed_limit_ms is not None and speed_limit_ms > 0:
+    return float(speed_limit_ms) * CV.MS_TO_KPH
+  return speed_limit_kph_from_sm(sm)
