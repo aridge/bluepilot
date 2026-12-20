@@ -172,10 +172,12 @@ class TestZeroVolumePersistence(unittest.TestCase):
     params = _PersistParams()
     ctrl = ZeroVolumeController(params)
     ctrl.ingest_volume_response(4, 2)
-    self.assertEqual(params.store[SAVED_MAIN_VOLUME_PARAM], "4")
-    self.assertEqual(params.store[SAVED_MUTE_VOLUME_PARAM], "2")
+    self.assertIsInstance(params.store[SAVED_MAIN_VOLUME_PARAM], int)
+    self.assertIsInstance(params.store[SAVED_MUTE_VOLUME_PARAM], int)
+    self.assertEqual(params.store[SAVED_MAIN_VOLUME_PARAM], 4)
+    self.assertEqual(params.store[SAVED_MUTE_VOLUME_PARAM], 2)
     ctrl.ingest_volume_response(8, 1)
-    self.assertEqual(params.store[SAVED_MAIN_VOLUME_PARAM], "8")
+    self.assertEqual(params.store[SAVED_MAIN_VOLUME_PARAM], 8)
 
   def test_periodic_refresh_above_high_ms(self):
     params = _PersistParams({SAVED_MAIN_VOLUME_PARAM: "5", SAVED_MUTE_VOLUME_PARAM: "1"})
