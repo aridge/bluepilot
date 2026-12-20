@@ -8,6 +8,7 @@ from openpilot.common.constants import CV
 
 from openpilot.bluepilot.selfdrive.v1g2.alert_data import RespAlertData, V1Band
 from openpilot.bluepilot.selfdrive.v1g2.config import V1G2Config, kph_to_ms
+from openpilot.bluepilot.selfdrive.v1g2.speed_limit import speed_limit_kph_from_sm
 
 
 @dataclass
@@ -20,17 +21,6 @@ class RadarSnapshot:
   k: bool
   x: bool
   alerts: list[RespAlertData] = field(default_factory=list)
-
-
-def _speed_limit_kph(sm) -> float | None:
-  if not sm.valid.get("longitudinalPlanSP", False):
-    return None
-  sl = sm["longitudinalPlanSP"].speedLimit.resolver
-  if sl.speedLimitValid and sl.speedLimit > 0:
-    return float(sl.speedLimit)
-  if sl.speedLimitLastValid and sl.speedLimitLast > 0:
-    return float(sl.speedLimitLast)
-  return None
 
 
 def _band_enabled(cfg: V1G2Config, band: V1Band) -> bool:
@@ -133,7 +123,7 @@ def speed_drop_intervening(
   cs = sm["carState"]
   if not cs.cruiseState.enabled:
     return False
-  limit_kph = _speed_limit_kph(sm)
+  limit_kph = speed_limit_kph_from_sm(sm)
   if limit_kph is None:
     return False
   target_ms = kph_to_ms(limit_kph + cfg.speed_drop_offset_kph)
@@ -165,7 +155,7 @@ def v1g2_plan_target(
   if not state.speedDropActive:
     return v_cruise, a_ego
 
-  limit_kph = _speed_limit_kph(sm)
+  limit_kph = speed_limit_kph_from_sm(sm)
   if limit_kph is None:
     return v_cruise, a_ego
 
