@@ -9,6 +9,7 @@ from openpilot.selfdrive.ui.bp.lib.v1g2_kph_units import (
   v1g2_is_metric,
 )
 from openpilot.selfdrive.ui.bp.widgets.float_control_item import float_control_item, int_control_item
+from openpilot.selfdrive.ui.bp.widgets.speed_drop_decel_item import speed_drop_decel_control_item
 from openpilot.selfdrive.ui.bp.widgets.kph_param_control import kph_float_control_item
 from openpilot.selfdrive.ui.ui_state import ui_state
 from openpilot.system.ui.lib.application import gui_app
@@ -129,13 +130,10 @@ def build_v1g2_settings(params: Params) -> list:
       max_value=60.0,
       step=1.0,
     ),
-    float_control_item(
-      lambda: tr("Max decel (m/s²)"),
-      lambda: tr("Cap comfort braking during V1G2 slowdown."),
-      param="V1G2SpeedDropMaxDecel",
-      min_value=-3.0,
-      max_value=-0.3,
-      step=0.1,
+    speed_drop_decel_control_item(
+      lambda: tr("Speed drop decel"),
+      lambda: tr("How firmly openpilot slows during V1G2 radar slowdown."),
+      params=params,
     ),
     _toggle(params, "V1G2SpeedDropKaEnabled", "Slowdown on Ka", "Enable temporary slowdown for Ka band."),
     _toggle(params, "V1G2SpeedDropLaserEnabled", "Slowdown on Laser", "Enable temporary slowdown for laser alerts."),

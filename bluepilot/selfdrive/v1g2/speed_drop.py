@@ -8,7 +8,15 @@ from openpilot.common.constants import CV
 
 from openpilot.bluepilot.selfdrive.v1g2.alert_data import RespAlertData, V1Band
 from openpilot.bluepilot.selfdrive.v1g2.config import V1G2Config, kph_to_ms
+from opendbc.car.interfaces import ACCEL_MIN
+
+from openpilot.bluepilot.selfdrive.v1g2.speed_drop_decel import (
+  DEFAULT_SPEED_DROP_MAX_DECEL,
+  nearest_speed_drop_max_decel,
+)
 from openpilot.bluepilot.selfdrive.v1g2.speed_limit import speed_limit_kph_for_plan
+
+A_CRUISE_MIN = -0.5
 
 
 @dataclass
@@ -173,10 +181,15 @@ def v1g2_plan_target(
   if target_ms >= v_cruise:
     return v_cruise, a_ego
 
-  if a_ego < cfg.speed_drop_max_decel:
-    a_target = cfg.speed_drop_max_decel
+  decel = cfg.speed_drop_max_decel
+  if decel == 0:
+    decel = DEFAULT_SPEED_DROP_MAX_DECEL
+  decel = nearest_speed_drop_max_decel(decel)
+  a_cap = float(max(ACCEL_MIN, min(A_CRUISE_MIN, decel)))
+  if a_ego < a_cap:
+    a_target = a_cap
   elif a_ego < 0:
     a_target = a_ego
   else:
-    a_target = cfg.speed_drop_max_decel
+    a_target = a_cap
   return target_ms, a_target

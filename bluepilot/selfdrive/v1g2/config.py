@@ -5,6 +5,8 @@ from dataclasses import dataclass
 
 from openpilot.common.constants import CV
 
+from openpilot.bluepilot.selfdrive.v1g2.speed_drop_decel import read_speed_drop_max_decel
+
 # Param defaults (stored in km/h unless noted)
 DEFAULT_MUTE_OFFSET_KPH = 6.4
 DEFAULT_SPEED_DROP_OFFSET_KPH = 4.8
@@ -59,7 +61,7 @@ def load_config(params=None) -> V1G2Config:
     speed_drop_offset_kph=float(p.get("V1G2SpeedDropOffsetKph") or DEFAULT_SPEED_DROP_OFFSET_KPH),
     speed_drop_hold_s=float(p.get("V1G2SpeedDropHoldSec") or DEFAULT_SPEED_DROP_HOLD_S),
     speed_drop_cooldown_s=float(p.get("V1G2SpeedDropCooldownSec") or 8.0),
-    speed_drop_max_decel=float(p.get("V1G2SpeedDropMaxDecel") or -1.2),
+    speed_drop_max_decel=read_speed_drop_max_decel(p),
     band_ka=p.get_bool("V1G2SpeedDropKaEnabled"),
     band_laser=p.get_bool("V1G2SpeedDropLaserEnabled"),
     band_k=p.get_bool("V1G2SpeedDropKEnabled"),

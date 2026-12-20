@@ -11,7 +11,6 @@ _SETTINGS = (
 V1G2_FLOAT_PARAMS = {
   "V1G2SpeedDropHoldSec",
   "V1G2SpeedDropCooldownSec",
-  "V1G2SpeedDropMaxDecel",
 }
 
 V1G2_KPH_PARAMS = {
@@ -67,6 +66,11 @@ class TestV1G2SettingsUi(unittest.TestCase):
     self.assertEqual(float_keys, V1G2_FLOAT_PARAMS)
     self.assertEqual(kph_keys, V1G2_KPH_PARAMS)
     self.assertEqual(int_keys, V1G2_INT_PARAMS)
+
+  def test_speed_drop_decel_uses_preset_picker(self):
+    text = _SETTINGS.read_text(encoding="utf-8")
+    self.assertIn("speed_drop_decel_control_item", text)
+    self.assertNotIn('param="V1G2SpeedDropMaxDecel"', text)
 
   def test_no_warning_png_icon_on_toggles(self):
     text = _SETTINGS.read_text(encoding="utf-8")
