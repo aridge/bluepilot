@@ -36,6 +36,18 @@ class TestIcbmTargetCap(unittest.TestCase):
   def test_no_cluster_speed_leaves_target(self):
     self.assertEqual(icbm_target(255., 0, is_metric=False), round(255 * CV.KPH_TO_MPH))
 
+  def test_v1g2_radar_plan_source_lowers_cluster(self):
+    unit = CV.MPH_TO_MS
+    lowered = 36 * unit
+    icbm = IntelligentCruiseButtonManagement(car.CarParams(), custom.CarParamsSP(pcmCruiseSpeed=False))
+    CS = car.CarState(cruiseState={"available": True, "enabled": True, "speedCluster": 43 * unit})
+    LP = custom.LongitudinalPlanSP(
+      vTarget=lowered,
+      longitudinalPlanSource=custom.LongitudinalPlanSP.LongitudinalPlanSource.v1g2Radar,
+    )
+    icbm.run(CS, car.CarControl(enabled=True), LP, is_metric=False)
+    self.assertEqual(icbm.v_target, 36)
+
 
 if __name__ == "__main__":
   unittest.main()

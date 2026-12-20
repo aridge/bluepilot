@@ -20,6 +20,15 @@ ALLOWED_SPEED_THRESHOLD = 1.8  # m/s, ~4 MPH
 HYST_GAP = 0.0  # currently disabled; TODO-SP: might need to be brand-specific
 INACTIVE_TIMER = 0.4
 
+# Planner sources whose vTarget ICBM may press Set+/- toward (incl. BluePilot V1G2 slowdown).
+ICBM_VTARGET_PLAN_SOURCES = frozenset({
+  LongitudinalPlanSource.cruise,
+  LongitudinalPlanSource.sccVision,
+  LongitudinalPlanSource.sccMap,
+  LongitudinalPlanSource.speedLimitAssist,
+  LongitudinalPlanSource.v1g2Radar,
+})
+
 
 SEND_BUTTONS = {
   State.increasing: SendButtonState.increase,

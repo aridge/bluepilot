@@ -8,7 +8,7 @@ from openpilot.common.constants import CV
 
 from openpilot.bluepilot.selfdrive.v1g2.alert_data import RespAlertData, V1Band
 from openpilot.bluepilot.selfdrive.v1g2.config import V1G2Config, kph_to_ms
-from openpilot.bluepilot.selfdrive.v1g2.speed_limit import speed_limit_kph_from_sm
+from openpilot.bluepilot.selfdrive.v1g2.speed_limit import speed_limit_kph_for_plan
 
 
 @dataclass
@@ -112,6 +112,7 @@ def speed_drop_intervening(
   v_cruise: float,
   *,
   alert_active: bool,
+  speed_limit_ms: float | None = None,
 ) -> bool:
   """True when an alert-driven drop should affect cruise/HUD (not merely armed at a stop)."""
   if not cfg.enabled or not cfg.speed_drop or not alert_active:
@@ -123,7 +124,7 @@ def speed_drop_intervening(
   cs = sm["carState"]
   if not cs.cruiseState.enabled:
     return False
-  limit_kph = speed_limit_kph_from_sm(sm)
+  limit_kph = speed_limit_kph_for_plan(sm, speed_limit_ms)
   if limit_kph is None:
     return False
   target_ms = kph_to_ms(limit_kph + cfg.speed_drop_offset_kph)
@@ -136,6 +137,8 @@ def v1g2_plan_target(
   v_cruise: float,
   a_ego: float,
   cfg: V1G2Config | None = None,
+  *,
+  speed_limit_ms: float | None = None,
 ) -> tuple[float, float]:
   """Planner hook; fail-open to cruise when radar is off/stale/disabled."""
   if cfg is None:
@@ -155,11 +158,13 @@ def v1g2_plan_target(
   if not state.speedDropActive:
     return v_cruise, a_ego
 
-  limit_kph = speed_limit_kph_from_sm(sm)
+  limit_kph = speed_limit_kph_for_plan(sm, speed_limit_ms)
   if limit_kph is None:
     return v_cruise, a_ego
 
-  if not speed_drop_intervening(cfg, sm, v_ego, v_cruise, alert_active=True):
+  if not speed_drop_intervening(
+    cfg, sm, v_ego, v_cruise, alert_active=True, speed_limit_ms=speed_limit_ms,
+  ):
     return v_cruise, a_ego
 
   target_ms = kph_to_ms(limit_kph + cfg.speed_drop_offset_kph)

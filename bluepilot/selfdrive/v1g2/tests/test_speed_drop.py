@@ -109,3 +109,43 @@ class TestSpeedDrop(unittest.TestCase):
     v_cruise = 100 / 3.6
     out = v1g2_plan_target(self._driving_sm(), 0.0, v_cruise, 0.0, cfg=cfg)
     self.assertEqual(out, (v_cruise, 0.0))
+
+  def _sm_plan_only(self, *, v_cruise_ms: float, limit_ms: float, speed_drop_active: bool = True):
+    state = SimpleNamespace(connected=True, stale=False, speedDropActive=speed_drop_active)
+    car = SimpleNamespace(
+      cruiseState=SimpleNamespace(enabled=True, speed=v_cruise_ms),
+    )
+
+    class SM:
+      valid = {"v1G2StateBP": True, "carState": True}
+
+      def __getitem__(self, key):
+        if key == "v1G2StateBP":
+          return state
+        if key == "carState":
+          return car
+        raise KeyError(key)
+
+    return SM()
+
+  def test_plan_target_uses_resolver_ms_without_longitudinal_plan_sp(self):
+    offset_mph = 1.0
+    offset_kph = offset_mph * CV.MPH_TO_KPH
+    cfg = _cfg(speed_drop_offset_kph=offset_kph)
+    v_cruise = 43.0 * CV.MPH_TO_MS
+
+    limit_35_ms = 35.0 * CV.MPH_TO_MS
+    sm = self._sm_plan_only(v_cruise_ms=v_cruise, limit_ms=limit_35_ms)
+    target, _ = v1g2_plan_target(
+      sm, 15.0, v_cruise, 0.0, cfg=cfg, speed_limit_ms=limit_35_ms,
+    )
+    expected_ms = (35.0 + offset_mph) * CV.MPH_TO_MS
+    self.assertAlmostEqual(target, expected_ms, places=2)
+    self.assertLess(target, v_cruise)
+
+    limit_25_ms = 25.0 * CV.MPH_TO_MS
+    sm2 = self._sm_plan_only(v_cruise_ms=v_cruise, limit_ms=limit_25_ms)
+    target2, _ = v1g2_plan_target(
+      sm2, 15.0, v_cruise, 0.0, cfg=cfg, speed_limit_ms=limit_25_ms,
+    )
+    self.assertAlmostEqual(target2, (25.0 + offset_mph) * CV.MPH_TO_MS, places=2)
