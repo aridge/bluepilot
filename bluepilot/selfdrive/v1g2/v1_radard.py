@@ -21,6 +21,7 @@ from openpilot.bluepilot.selfdrive.v1g2.pairing_store import BLE_ADDRESS_PARAM, 
 from openpilot.bluepilot.selfdrive.v1g2.jbv1_proxy import try_start_proxy
 from openpilot.bluepilot.selfdrive.v1g2.publish import publish
 from openpilot.bluepilot.selfdrive.v1g2.radar_state import V1G2Aggregator
+from openpilot.bluepilot.selfdrive.v1g2.speed_limit import speed_limit_kph_from_sm
 from openpilot.bluepilot.selfdrive.v1g2.volume import ZeroVolumeController
 
 logger = logging.getLogger(__name__)
@@ -45,17 +46,6 @@ def handle_v1g2_ble_connection_edge(
     if prev_connected:
       zero_vol.on_ble_drop()
   return clear_alerts, connected
-
-
-def _speed_limit_kph(sm: messaging.SubMaster) -> float | None:
-  if not sm.valid["longitudinalPlanSP"]:
-    return None
-  sl = sm["longitudinalPlanSP"].speedLimit.resolver
-  if sl.speedLimitValid and sl.speedLimit > 0:
-    return float(sl.speedLimit)
-  if sl.speedLimitLastValid and sl.speedLimitLast > 0:
-    return float(sl.speedLimitLast)
-  return None
 
 
 def main() -> None:
@@ -129,7 +119,7 @@ def main() -> None:
         agg.ingest(pkt)
 
       v_ego = sm["carState"].vEgo if sm.valid["carState"] else 0.0
-      mute_cmd = agg.tick(cfg, v_ego, _speed_limit_kph(sm))
+      mute_cmd = agg.tick(cfg, v_ego, speed_limit_kph_from_sm(sm))
 
       connected = ble.connected
       clear_alerts, prev_connected = handle_v1g2_ble_connection_edge(

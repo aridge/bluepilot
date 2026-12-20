@@ -9,13 +9,16 @@ _SETTINGS = (
 )
 
 V1G2_FLOAT_PARAMS = {
+  "V1G2SpeedDropHoldSec",
+  "V1G2SpeedDropCooldownSec",
+  "V1G2SpeedDropMaxDecel",
+}
+
+V1G2_KPH_PARAMS = {
   "V1G2MuteOffsetKph",
   "V1G2MuteHysteresisKph",
   "V1G2MuteFallbackKph",
   "V1G2SpeedDropOffsetKph",
-  "V1G2SpeedDropHoldSec",
-  "V1G2SpeedDropCooldownSec",
-  "V1G2SpeedDropMaxDecel",
   "V1G2ZeroVolumeSpeedKph",
 }
 
@@ -38,11 +41,16 @@ class TestV1G2SettingsUi(unittest.TestCase):
   def test_float_and_int_controls_use_keyword_param_keys(self):
     tree = ast.parse(_SETTINGS.read_text(encoding="utf-8"))
     float_keys: set[str] = set()
+    kph_keys: set[str] = set()
     int_keys: set[str] = set()
     for node in ast.walk(tree):
       if not isinstance(node, ast.Call) or not isinstance(node.func, ast.Name):
         continue
-      if node.func.id == "float_control_item":
+      if node.func.id == "kph_float_control_item":
+        param = _kwarg_str(node, "param")
+        self.assertIsNotNone(param, "kph_float_control_item must pass param=...")
+        kph_keys.add(param)
+      elif node.func.id == "float_control_item":
         param = _kwarg_str(node, "param")
         self.assertIsNotNone(param, "float_control_item must pass param=...")
         self.assertTrue(param.startswith("V1G2"), msg=f"unexpected float param {param!r}")
@@ -57,6 +65,7 @@ class TestV1G2SettingsUi(unittest.TestCase):
         self.assertTrue(param.startswith("V1G2"), msg=f"unexpected int param {param!r}")
         int_keys.add(param)
     self.assertEqual(float_keys, V1G2_FLOAT_PARAMS)
+    self.assertEqual(kph_keys, V1G2_KPH_PARAMS)
     self.assertEqual(int_keys, V1G2_INT_PARAMS)
 
   def test_no_warning_png_icon_on_toggles(self):

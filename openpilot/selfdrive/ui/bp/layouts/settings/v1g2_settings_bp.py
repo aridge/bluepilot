@@ -1,6 +1,15 @@
 """V1G2 settings items for TICI BluePilot layout."""
 from openpilot.common.params import Params
+from openpilot.selfdrive.ui.bp.lib.v1g2_kph_units import (
+  V1G2_RANGES_MUTE_FALLBACK,
+  V1G2_RANGES_MUTE_HYSTERESIS,
+  V1G2_RANGES_MUTE_OFFSET,
+  V1G2_RANGES_SPEED_DROP_OFFSET,
+  V1G2_RANGES_ZERO_VOLUME,
+  v1g2_is_metric,
+)
 from openpilot.selfdrive.ui.bp.widgets.float_control_item import float_control_item, int_control_item
+from openpilot.selfdrive.ui.bp.widgets.kph_param_control import kph_float_control_item
 from openpilot.selfdrive.ui.ui_state import ui_state
 from openpilot.system.ui.lib.application import gui_app
 from openpilot.system.ui.lib.multilang import tr
@@ -79,38 +88,30 @@ def build_v1g2_settings(params: Params) -> list:
     _toggle(params, "V1G2Jbv1ProxyEnabled", "JBV1 BLE proxy", "Re-advertise the V1 service so JBV1 on a phone can connect through this device."),
     _toggle(params, "V1G2BlockJbv1Mute", "Block JBV1 mute commands", "When BluePilot auto-mute is on, ignore JBV1 mute/unmute writes."),
     _toggle(params, "V1G2AutoMuteEnabled", "Auto-mute under speed limit", "Mute the detector when driving below the map speed limit plus offset."),
-    float_control_item(
-      lambda: tr("Mute offset (km/h)"),
+    kph_float_control_item(
+      lambda: tr("Mute offset (mph)") if not v1g2_is_metric() else tr("Mute offset (km/h)"),
       lambda: tr("Mute when below speed limit plus this offset."),
       param="V1G2MuteOffsetKph",
-      min_value=0.0,
-      max_value=30.0,
-      step=1.0,
+      ranges=V1G2_RANGES_MUTE_OFFSET,
     ),
-    float_control_item(
-      lambda: tr("Mute hysteresis (km/h)"),
+    kph_float_control_item(
+      lambda: tr("Mute hysteresis (mph)") if not v1g2_is_metric() else tr("Mute hysteresis (km/h)"),
       lambda: tr("Unmute when speed exceeds the mute threshold by this amount."),
       param="V1G2MuteHysteresisKph",
-      min_value=0.0,
-      max_value=20.0,
-      step=1.0,
+      ranges=V1G2_RANGES_MUTE_HYSTERESIS,
     ),
-    float_control_item(
-      lambda: tr("Mute fallback speed"),
+    kph_float_control_item(
+      lambda: tr("Mute fallback speed (mph)") if not v1g2_is_metric() else tr("Mute fallback speed (km/h)"),
       lambda: tr("If no speed limit, mute below this speed (0 disables)."),
       param="V1G2MuteFallbackKph",
-      min_value=0.0,
-      max_value=130.0,
-      step=5.0,
+      ranges=V1G2_RANGES_MUTE_FALLBACK,
     ),
     _toggle(params, "V1G2SpeedDropEnabled", "Temporary speed drop", "Reduce target cruise speed under strong Ka/Laser alerts."),
-    float_control_item(
-      lambda: tr("Speed drop offset (km/h)"),
-      lambda: tr("Temporary target = speed limit plus this tolerance (stored in km/h)."),
+    kph_float_control_item(
+      lambda: tr("Speed drop offset (mph)") if not v1g2_is_metric() else tr("Speed drop offset (km/h)"),
+      lambda: tr("Temporary target = speed limit plus this tolerance."),
       param="V1G2SpeedDropOffsetKph",
-      min_value=-30.0,
-      max_value=30.0,
-      step=1.0,
+      ranges=V1G2_RANGES_SPEED_DROP_OFFSET,
     ),
     float_control_item(
       lambda: tr("Hold after alert (s)"),
@@ -172,13 +173,11 @@ def build_v1g2_settings(params: Params) -> list:
       max_value=8,
       step=1,
     ),
-    float_control_item(
-      lambda: tr("Zero volume below (km/h)"),
+    kph_float_control_item(
+      lambda: tr("Zero volume below (mph)") if not v1g2_is_metric() else tr("Zero volume below (km/h)"),
       lambda: tr("Set V1G2 volume to 0 below this speed when connected (0 disables)."),
       param="V1G2ZeroVolumeSpeedKph",
-      min_value=0.0,
-      max_value=80.0,
-      step=1.0,
+      ranges=V1G2_RANGES_ZERO_VOLUME,
     ),
     _toggle(params, "V1G2ShowHudOverlay", "Show onroad overlay", "Display V1G2 alert status on the driving view."),
   ]

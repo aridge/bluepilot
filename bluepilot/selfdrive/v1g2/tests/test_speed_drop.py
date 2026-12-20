@@ -1,5 +1,8 @@
 import unittest
 from types import SimpleNamespace
+
+from openpilot.common.constants import CV
+
 from openpilot.bluepilot.selfdrive.v1g2.alert_data import RespAlertData, V1Band, V1Direction
 from openpilot.bluepilot.selfdrive.v1g2.config import V1G2Config
 from openpilot.bluepilot.selfdrive.v1g2.speed_drop import (
@@ -52,8 +55,9 @@ class TestSpeedDrop(unittest.TestCase):
       connected=True, stale=False, speedDropActive=speed_drop_active,
       displaySignalStrength=5, laserActive=False, kaActive=True, kActive=False, xActive=False,
     )
+    limit_ms = limit_kph * CV.KPH_TO_MS
     plan = SimpleNamespace(speedLimit=SimpleNamespace(
-      resolver=SimpleNamespace(speedLimitValid=True, speedLimit=limit_kph, speedLimitLastValid=False, speedLimitLast=0.0),
+      resolver=SimpleNamespace(speedLimitValid=True, speedLimit=limit_ms, speedLimitLastValid=False, speedLimitLast=0.0),
     ))
     car = SimpleNamespace(
       cruiseState=SimpleNamespace(enabled=cruise_enabled, speed=v_cruise_ms),
