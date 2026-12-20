@@ -43,7 +43,12 @@ class TestSpeedLimitKph(unittest.TestCase):
     thresh_ms = kph_to_ms(limit_kph + cfg.mute_offset_kph)
     thresh_mph = (limit_kph + cfg.mute_offset_kph) * CV.KPH_TO_MPH
     self.assertAlmostEqual(thresh_mph, 29.0, delta=0.5)
-    self.assertEqual(ctrl.update(cfg, thresh_ms - 0.5, limit_kph, now=0.0), "mute_on")
+    self.assertIsNone(ctrl.update(cfg, thresh_ms - 0.5, limit_kph, now=0.0))
+    self.assertTrue(ctrl.bp_wants_mute)
+    self.assertEqual(
+      ctrl.update(cfg, thresh_ms - 0.5, limit_kph, has_active_alert=True, now=1.0),
+      "mute_on",
+    )
 
   def test_speed_drop_target_about_28_mph_with_default_offset(self):
     limit_kph = speed_limit_kph_from_sm(_sm_with_limit_ms(LIMIT_MS_25_MPH))

@@ -54,7 +54,7 @@ def main() -> None:
   pm = messaging.PubMaster(["v1G2StateBP"])
   sm = messaging.SubMaster(["carState", "longitudinalPlanSP"], poll="carState")
 
-  agg = V1G2Aggregator()
+  agg = V1G2Aggregator(params)
   buffer = bytearray()
   ble = V1BleTransport()
   ble.configure(

@@ -7,7 +7,12 @@ from openpilot.bluepilot.selfdrive.v1g2.esp import (
   encode_req_current_volume,
   parse_resp_current_volume,
 )
-from openpilot.bluepilot.selfdrive.v1g2.volume import ZeroVolumeController
+from openpilot.bluepilot.selfdrive.v1g2.volume import (
+  SAVED_MAIN_VOLUME_PARAM,
+  SAVED_MUTE_VOLUME_PARAM,
+  VOLUME_REFRESH_INTERVAL_S,
+  ZeroVolumeController,
+)
 
 
 def _cfg(**kwargs) -> V1G2Config:
@@ -109,4 +114,76 @@ class TestZeroVolumeController(unittest.TestCase):
 class TestVolumeEspHelpers(unittest.TestCase):
   def test_encode_req_current_volume_roundtrip_id(self):
     pkt = encode_req_current_volume()
+    self.assertEqual(pkt[3], PI_REQ_CURRENT_VOLUME)
+
+
+class _PersistParams:
+  def __init__(self, initial=None):
+    self.store = dict(initial or {})
+
+  def get(self, key, return_default=False):
+    val = self.store.get(key)
+    if val is None:
+      return "" if return_default else None
+    return val
+
+  def put(self, key, val, block=False):
+    self.store[key] = val
+
+
+class TestZeroVolumePersistence(unittest.TestCase):
+  def test_persisted_volume_loaded_on_init(self):
+    params = _PersistParams({SAVED_MAIN_VOLUME_PARAM: "6", SAVED_MUTE_VOLUME_PARAM: "2"})
+    ctrl = ZeroVolumeController(params)
+    self.assertEqual(ctrl.saved_main, 6)
+    self.assertEqual(ctrl.saved_mute, 2)
+
+  def test_persisted_survives_zero_report_while_parked(self):
+    params = _PersistParams({SAVED_MAIN_VOLUME_PARAM: "5", SAVED_MUTE_VOLUME_PARAM: "1"})
+    ctrl = ZeroVolumeController(params)
+    cfg = _cfg()
+    ctrl.on_connected()
+    t = 100.0
+    ctrl.update(cfg, 0.0, connected=True, now=t)
+    ctrl.ingest_volume_response(0, 0)
+    self.assertEqual(ctrl.saved_main, 5)
+    ctrl.update(cfg, 0.0, connected=True, now=t + 0.1)
+    self.assertTrue(ctrl.zero_vol_active)
+    fast = kph_to_ms(30.0)
+    restore = ctrl.update(cfg, fast, connected=True, now=t + 3.0)
+    self.assertIsNotNone(restore)
+    self.assertEqual(restore[3], PI_REQ_WRITE_VOLUME)
+    self.assertFalse(ctrl.zero_vol_active)
+
+  def test_persisted_immediate_restore_above_high_ms(self):
+    params = _PersistParams({SAVED_MAIN_VOLUME_PARAM: "7", SAVED_MUTE_VOLUME_PARAM: "0"})
+    ctrl = ZeroVolumeController(params)
+    cfg = _cfg()
+    ctrl.on_connected()
+    fast = kph_to_ms(30.0)
+    t = 50.0
+    ctrl.update(cfg, fast, connected=True, now=t)
+    ctrl.ingest_volume_response(0, 0)
+    restore = ctrl.update(cfg, fast, connected=True, now=t + 3.0)
+    self.assertIsNotNone(restore)
+    self.assertEqual(restore[3], PI_REQ_WRITE_VOLUME)
+
+  def test_note_device_volume_persists_manual_change(self):
+    params = _PersistParams()
+    ctrl = ZeroVolumeController(params)
+    ctrl.ingest_volume_response(4, 2)
+    self.assertEqual(params.store[SAVED_MAIN_VOLUME_PARAM], "4")
+    self.assertEqual(params.store[SAVED_MUTE_VOLUME_PARAM], "2")
+    ctrl.ingest_volume_response(8, 1)
+    self.assertEqual(params.store[SAVED_MAIN_VOLUME_PARAM], "8")
+
+  def test_periodic_refresh_above_high_ms(self):
+    params = _PersistParams({SAVED_MAIN_VOLUME_PARAM: "5", SAVED_MUTE_VOLUME_PARAM: "1"})
+    ctrl = ZeroVolumeController(params)
+    cfg = _cfg()
+    fast = kph_to_ms(30.0)
+    t = 0.0
+    self.assertIsNone(ctrl.update(cfg, fast, connected=True, now=t))
+    pkt = ctrl.update(cfg, fast, connected=True, now=t + VOLUME_REFRESH_INTERVAL_S + 1.0)
+    self.assertIsNotNone(pkt)
     self.assertEqual(pkt[3], PI_REQ_CURRENT_VOLUME)
