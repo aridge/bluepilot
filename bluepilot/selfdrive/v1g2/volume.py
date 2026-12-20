@@ -60,8 +60,8 @@ class ZeroVolumeController:
     if self._params is None or self.saved_main is None or self.saved_main <= 0:
       return
     mute = self.saved_mute if self.saved_mute is not None else 0
-    self._params.put(SAVED_MAIN_VOLUME_PARAM, str(self.saved_main), block=False)
-    self._params.put(SAVED_MUTE_VOLUME_PARAM, str(mute), block=False)
+    self._params.put(SAVED_MAIN_VOLUME_PARAM, int(self.saved_main), block=False)
+    self._params.put(SAVED_MUTE_VOLUME_PARAM, int(mute), block=False)
 
   def note_device_volume(self, main_vol: int, mute_vol: int) -> None:
     main_vol = max(0, min(9, int(main_vol)))
