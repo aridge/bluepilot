@@ -31,11 +31,11 @@ class V1G2Runtime:
 
 
 class V1G2Aggregator:
-  def __init__(self):
+  def __init__(self, params=None):
     self.rt = V1G2Runtime()
     self.mute = AutoMuteController()
     self.speed_drop = SpeedDropController()
-    self.zero_vol = ZeroVolumeController()
+    self.zero_vol = ZeroVolumeController(params)
     self.speed_drop_active = False
 
   def ingest(self, packet: EspPacket) -> None:
@@ -82,7 +82,14 @@ class V1G2Aggregator:
   def tick(self, cfg: V1G2Config, v_ego: float, speed_limit_kph: float | None) -> str | None:
     snap = self.snapshot(cfg)
     self.speed_drop_active = self.speed_drop.update(cfg, snap)
-    return self.mute.update(cfg, v_ego, speed_limit_kph)
+    has_active_alert = bool(snap.alerts or snap.k or snap.ka or snap.x or snap.laser)
+    return self.mute.update(
+      cfg,
+      v_ego,
+      speed_limit_kph,
+      has_active_alert=has_active_alert,
+      v1_soft_muted=self.rt.v1_soft_muted,
+    )
 
   def tick_volume(self, cfg: V1G2Config, v_ego: float, *, connected: bool) -> bytes | None:
     return self.zero_vol.update(cfg, v_ego, connected=connected)

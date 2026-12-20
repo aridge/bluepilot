@@ -18,20 +18,52 @@ def _cfg(**kw) -> V1G2Config:
 
 
 class TestAutoMute(unittest.TestCase):
-  def test_mute_below_limit_plus_offset(self):
+  def test_bp_wants_mute_without_command_when_no_alert(self):
     ctrl = AutoMuteController()
     cfg = _cfg(mute_offset_kph=5.0, mute_hysteresis_kph=2.0)
-    # limit 100 kph -> threshold 105 kph ~= 29.17 m/s
     v_thresh = 105 / 3.6
-    self.assertEqual(ctrl.update(cfg, v_thresh - 1.0, 100.0, now=0.0), "mute_on")
+    self.assertIsNone(ctrl.update(cfg, v_thresh - 1.0, 100.0, now=0.0))
     self.assertTrue(ctrl.bp_wants_mute)
-    self.assertIsNone(ctrl.update(cfg, v_thresh - 1.0, 100.0, now=1.0))
-    self.assertEqual(ctrl.update(cfg, v_thresh + 10.0, 100.0, now=3.0), "mute_off")
+    for _t in range(1, 5):
+      self.assertIsNone(ctrl.update(cfg, v_thresh - 1.0, 100.0, now=float(_t)))
 
-  def test_fallback_threshold(self):
+  def test_mute_on_only_with_active_alert(self):
+    ctrl = AutoMuteController()
+    cfg = _cfg(mute_offset_kph=5.0, mute_hysteresis_kph=2.0)
+    v_thresh = 105 / 3.6
+    ctrl.update(cfg, v_thresh - 1.0, 100.0, now=0.0)
+    self.assertEqual(
+      ctrl.update(cfg, v_thresh - 1.0, 100.0, has_active_alert=True, v1_soft_muted=False, now=1.0),
+      "mute_on",
+    )
+    self.assertIsNone(
+      ctrl.update(cfg, v_thresh - 1.0, 100.0, has_active_alert=True, v1_soft_muted=False, now=2.0),
+    )
+    self.assertIsNone(
+      ctrl.update(cfg, v_thresh - 1.0, 100.0, has_active_alert=True, v1_soft_muted=True, now=3.0),
+    )
+
+  def test_mute_off_only_when_unmute_policy_and_v1_muted(self):
+    ctrl = AutoMuteController()
+    cfg = _cfg(mute_offset_kph=5.0, mute_hysteresis_kph=2.0)
+    v_thresh = 105 / 3.6
+    ctrl.update(cfg, v_thresh - 1.0, 100.0, has_active_alert=True, now=0.0)
+    ctrl.update(cfg, v_thresh - 1.0, 100.0, has_active_alert=True, v1_soft_muted=True, now=2.0)
+    self.assertEqual(
+      ctrl.update(cfg, v_thresh + 10.0, 100.0, has_active_alert=False, v1_soft_muted=True, now=4.0),
+      "mute_off",
+    )
+    self.assertFalse(ctrl.bp_wants_mute)
+    self.assertIsNone(
+      ctrl.update(cfg, v_thresh + 10.0, 100.0, has_active_alert=False, v1_soft_muted=False, now=6.0),
+    )
+
+  def test_fallback_threshold_sets_bp_wants_mute(self):
     ctrl = AutoMuteController()
     cfg = _cfg(mute_fallback_kph=40.0)
-    self.assertEqual(ctrl.update(cfg, 10.0, None, now=0.0), "mute_on")
+    self.assertIsNone(ctrl.update(cfg, 10.0, None, now=0.0))
+    self.assertTrue(ctrl.bp_wants_mute)
+    self.assertEqual(ctrl.update(cfg, 10.0, None, has_active_alert=True, now=1.0), "mute_on")
 
   def test_jbv1_mute_blocked_when_bp_owns(self):
     cfg = _cfg(block_jbv1_mute=True, auto_mute=True)

@@ -403,6 +403,8 @@ inline static std::unordered_map<std::string, ParamKeyAttributes> keys = {
     {"V1G2SpeedDropMinBarsK", {PERSISTENT | BACKUP, INT, "2"}},
     {"V1G2SpeedDropMinBarsX", {PERSISTENT | BACKUP, INT, "2"}},
     {"V1G2ZeroVolumeSpeedKph", {PERSISTENT | BACKUP, FLOAT, "19.3"}},
+    {"V1G2SavedMainVolume", {PERSISTENT | BACKUP, INT, "0"}},
+    {"V1G2SavedMuteVolume", {PERSISTENT | BACKUP, INT, "0"}},
     {"FordPrefHybridBatteryStatus", {PERSISTENT | BACKUP, BOOL, "0"}},
     {"FordPrefHybridPowerFlow", {PERSISTENT | BACKUP, BOOL, "0"}},
     {"FordPrefHybridDriveGaugeSize", {PERSISTENT | BACKUP, INT, "1"}},
